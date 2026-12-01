@@ -4,6 +4,7 @@ import pandas as pd
 
 from dashboard_ui import (
     JECRC_CONTACT,
+    JECRC_IMAGE_URL,
     load_custom_css,
     render_hero_header,
     render_kpi_row,
@@ -28,8 +29,8 @@ def init_state() -> None:
         "user_name": "Antriksh Meena",
         "roll_no": "24bcan0260",
         "role": "Student",
-        "jecrc_logo_url": "",
-        "jecrc_banner_url": "",
+        "jecrc_logo_url": JECRC_IMAGE_URL,
+        "jecrc_banner_url": JECRC_IMAGE_URL,
         "contact_phone": JECRC_CONTACT["phone"],
         "contact_email": JECRC_CONTACT["email"],
         "contact_address": JECRC_CONTACT["address"],
@@ -90,12 +91,10 @@ def render_sidebar() -> dict:
         st.session_state["jecrc_logo_url"] = st.text_input(
             "JECRC Logo Image URL",
             value=st.session_state["jecrc_logo_url"],
-            placeholder="Paste JECRC logo image link here...",
         )
         st.session_state["jecrc_banner_url"] = st.text_input(
             "JECRC Campus Banner URL",
             value=st.session_state["jecrc_banner_url"],
-            placeholder="Paste JECRC campus image link here...",
         )
         st.session_state["contact_phone"] = st.text_input("Campus Phone", value=st.session_state["contact_phone"])
         st.session_state["contact_email"] = st.text_input("Campus Email", value=st.session_state["contact_email"])

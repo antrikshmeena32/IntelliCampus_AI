@@ -3,8 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 
-JECRC_LOGO_URL = ""
-JECRC_BANNER_URL = ""
+JECRC_IMAGE_URL = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS67XBY6Bv44ZC-AsuurG8c5lzTldf2jXR2BCGislwppA&s=10"
 
 JECRC_CONTACT = {
     "university": "JECRC University, Jaipur",
@@ -37,8 +36,8 @@ def render_hero_header(
     user_name: str,
     role: str,
     subtitle: str = "JECRC University • AI-Powered Academic & Campus Command Center",
-    logo_url: str = JECRC_LOGO_URL,
-    banner_url: str = JECRC_BANNER_URL,
+    logo_url: str = JECRC_IMAGE_URL,
+    banner_url: str = JECRC_IMAGE_URL,
     contact: dict | None = None,
 ) -> None:
     info = contact or JECRC_CONTACT
