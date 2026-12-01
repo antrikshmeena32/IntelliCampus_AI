@@ -1,25 +1,15 @@
-from datetime import datetime
+import math
 import streamlit as st
 import pandas as pd
 
 from dashboard_ui import (
+    JECRC_CONTACT,
     load_custom_css,
     render_hero_header,
     render_kpi_row,
     render_section_heading,
+    render_contact_footer,
 )
-from analytics_engine import (
-    calculate_attendance_plan,
-    score_student_risk,
-    detect_timetable_clashes,
-    validate_academic_csv,
-    answer_campus_query,
-)
-
-try:
-    import model as model_mod
-except Exception:
-    model_mod = None
 
 
 st.set_page_config(
@@ -32,341 +22,199 @@ st.set_page_config(
 load_custom_css("style.css")
 
 
-def log_activity(action: str) -> None:
-    timestamp = datetime.now().strftime("%H:%M:%S")
-    st.session_state["audit_log"].insert(
-        0,
-        {
-            "Time": timestamp,
-            "User": st.session_state.get("user_name", "System"),
-            "Role": st.session_state.get("role", "Student"),
-            "Action": action,
-        },
-    )
-
-
-def init_session_state() -> None:
+def init_state() -> None:
     defaults = {
-        "authenticated": False,
+        "authenticated": True,
         "user_name": "Antriksh Meena",
-        "role": "Student",
         "roll_no": "24bcan0260",
-        "attended_classes": 68,
-        "total_classes": 80,
-        "cgpa": 8.72,
-        "pending_assignments": 2,
-        "active_notices": 5,
-        "chat_history": [],
-        "audit_log": [
-            {"Time": "09:00:00", "User": "System", "Role": "Core", "Action": "IntelliCampus AI Engine Initialized"}
-        ],
-        "timetable_df": pd.DataFrame(
-            [
-                {"Day": "Monday", "Slot": "09:30 - 10:30", "Course": "Machine Learning", "Room": "Lab-302", "Faculty": "Dr. Sharma", "Batch": "BCA-AI-A"},
-                {"Day": "Monday", "Slot": "10:30 - 11:30", "Course": "Data Science", "Room": "CR-104", "Faculty": "Prof. Verma", "Batch": "BCA-AI-A"},
-                {"Day": "Tuesday", "Slot": "09:30 - 10:30", "Course": "Cloud & Web", "Room": "Lab-305", "Faculty": "Prof. Nair", "Batch": "BCA-AI-A"},
-                {"Day": "Wednesday", "Slot": "11:30 - 12:30", "Course": "Database Systems", "Room": "CR-201", "Faculty": "Dr. Mehta", "Batch": "BCA-AI-A"},
-            ]
-        ),
+        "role": "Student",
+        "jecrc_logo_url": "",
+        "jecrc_banner_url": "",
+        "contact_phone": JECRC_CONTACT["phone"],
+        "contact_email": JECRC_CONTACT["email"],
+        "contact_address": JECRC_CONTACT["address"],
         "courses_df": pd.DataFrame(
             [
-                {"Course": "Machine Learning", "Attended": 18, "Total": 20, "Internal (30)": 27},
-                {"Course": "Data Science", "Attended": 16, "Total": 20, "Internal (30)": 25},
-                {"Course": "Cloud & Web", "Attended": 17, "Total": 20, "Internal (30)": 28},
-                {"Course": "Database Systems", "Attended": 17, "Total": 20, "Internal (30)": 24},
+                {"Course": "Machine Learning", "Attended": 24, "Total": 28, "Internal (30)": 27},
+                {"Course": "Data Science", "Attended": 22, "Total": 28, "Internal (30)": 25},
+                {"Course": "Cloud & Web Tech", "Attended": 25, "Total": 28, "Internal (30)": 28},
+                {"Course": "Database Systems", "Attended": 21, "Total": 28, "Internal (30)": 24},
             ]
         ),
+        "notices": [
+            {"Date": "01 Dec 2026", "Title": "End-Semester Practical Exam Schedule Released", "Category": "Exam"},
+            {"Date": "28 Nov 2026", "Title": "Minimum 75% Attendance Verification Notice", "Category": "Academic"},
+            {"Date": "25 Nov 2026", "Title": "AI & Data Science Project Showcase Registration", "Category": "Department"},
+        ],
     }
-    for key, val in defaults.items():
+    for key, value in defaults.items():
         if key not in st.session_state:
-            st.session_state[key] = val
+            st.session_state[key] = value
 
 
-def build_role_kpis(role: str) -> list[dict]:
-    role_key = role.lower()
-    plan = calculate_attendance_plan(
-        st.session_state["attended_classes"],
-        st.session_state["total_classes"],
-        75.0,
-    )
-    att = plan["current_pct"]
-    cgpa = st.session_state["cgpa"]
-    pending = st.session_state["pending_assignments"]
-    notices = st.session_state["active_notices"]
-
-    if role_key == "admin":
-        clashes = len(detect_timetable_clashes(st.session_state["timetable_df"]))
-        return [
-            {"label": "Active Cohort", "value": "BCA AI & DS", "delta": "JECRC University • 2027", "tone": "info"},
-            {"label": "Avg Attendance", "value": f"{att:.1f}%", "delta": plan["status"], "tone": plan["tone"]},
-            {"label": "Timetable Clashes", "value": str(clashes), "delta": "Auto-detected across rooms", "tone": "good" if clashes == 0 else "alert"},
-            {"label": "Audit Events", "value": str(len(st.session_state["audit_log"])), "delta": "Live session tracking", "tone": "warn"},
-        ]
-
-    if role_key == "faculty":
-        return [
-            {"label": "Assigned Courses", "value": str(len(st.session_state["courses_df"])), "delta": "Semester IV Active", "tone": "info"},
-            {"label": "Class Attendance", "value": f"{att:.1f}%", "delta": plan["status"], "tone": plan["tone"]},
-            {"label": "Pending Reviews", "value": str(pending * 6), "delta": "Lab & assignment queue", "tone": "warn"},
-            {"label": "Active Notices", "value": str(notices), "delta": "Published to students", "tone": "good"},
-        ]
-
-    return [
-        {"label": "Overall Attendance", "value": f"{att:.1f}%", "delta": plan["summary"][:36], "tone": plan["tone"]},
-        {"label": "Current CGPA", "value": f"{cgpa:.2f}", "delta": "JECRC University • On Track", "tone": "info"},
-        {"label": "Safe Bunks Left", "value": str(plan["safe_bunks"]), "delta": "At 75% eligibility rule", "tone": "good" if plan["safe_bunks"] > 0 else "alert"},
-        {"label": "Pending Tasks", "value": str(pending), "delta": f"{notices} active campus notices", "tone": "warn"},
-    ]
+def compute_attendance_summary(attended: int, total: int, target: float = 75.0) -> dict:
+    if total <= 0:
+        return {"pct": 0.0, "status": "No Classes", "tone": "warn", "note": "Add classes to calculate"}
+    pct = (attended / total) * 100.0
+    ratio = target / 100.0
+    if pct < target:
+        needed = max(0, math.ceil((ratio * total - attended) / (1.0 - ratio)))
+        return {
+            "pct": round(pct, 1),
+            "status": "Below 75%",
+            "tone": "alert",
+            "note": f"Attend next {needed} classes to reach {target:.0f}%",
+        }
+    safe_bunks = max(0, math.floor((attended / ratio) - total))
+    return {
+        "pct": round(pct, 1),
+        "status": "Safe Zone",
+        "tone": "good" if pct >= 80 else "warn",
+        "note": f"{safe_bunks} safe leaves available above {target:.0f}%",
+    }
 
 
-def render_login_screen() -> None:
-    render_hero_header(
-        user_name="Guest Session",
-        role="Portal Access",
-        subtitle="JECRC University • Sign In to IntelliCampus AI",
-    )
-
-    _, center, _ = st.columns([1, 1.5, 1])
-    with center:
-        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-        render_section_heading("Workspace Sign In")
-        user_name = st.text_input("Full Name", value=st.session_state["user_name"])
-        roll_no = st.text_input("University Roll No / ID", value=st.session_state["roll_no"])
-        role = st.selectbox("Select Role", ["Student", "Faculty", "Admin"])
-
-        col_a, col_b = st.columns(2)
-        with col_a:
-            if st.button("Enter Dashboard", use_container_width=True):
-                st.session_state["authenticated"] = True
-                st.session_state["user_name"] = user_name.strip() or "Antriksh Meena"
-                st.session_state["roll_no"] = roll_no.strip() or "24bcan0260"
-                st.session_state["role"] = role
-                log_activity(f"Signed in as {role}")
-                st.rerun()
-        with col_b:
-            if st.button("Quick Student Demo", use_container_width=True):
-                st.session_state["authenticated"] = True
-                st.session_state["user_name"] = "Antriksh Meena"
-                st.session_state["roll_no"] = "24bcan0260"
-                st.session_state["role"] = "Student"
-                log_activity("Started Quick Student Demo")
-                st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_overview_tab() -> None:
-    render_kpi_row(build_role_kpis(st.session_state["role"]))
-    st.markdown("")
-
-    main_col, side_col = st.columns([1.85, 1])
-
-    with main_col:
-        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-        render_section_heading("Subject Performance & Early Risk Matrix")
-        df = st.session_state["courses_df"].copy()
-        df["Attendance (%)"] = ((df["Attended"] / df["Total"]) * 100).round(1)
-        risk_info = [
-            score_student_risk(row["Attendance (%)"], row["Internal (30)"])
-            for _, row in df.iterrows()
-        ]
-        df["Risk Level"] = [r["risk_level"] for r in risk_info]
-        df["Risk Score"] = [r["risk_score"] for r in risk_info]
-
-        st.dataframe(df, use_container_width=True, hide_index=True)
-        st.bar_chart(df.set_index("Course")[["Attendance (%)", "Internal (30)"]])
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    with side_col:
-        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-        render_section_heading("Interactive Attendance Simulator")
-        total_cls = st.slider("Total Classes Conducted", 10, 200, int(st.session_state["total_classes"]))
-        attended_cls = st.slider("Classes Attended", 0, total_cls, min(int(st.session_state["attended_classes"]), total_cls))
-        target_pct = st.slider("Target Threshold (%)", 65, 95, 75)
-
-        st.session_state["total_classes"] = total_cls
-        st.session_state["attended_classes"] = attended_cls
-
-        plan = calculate_attendance_plan(attended_cls, total_cls, float(target_pct))
-        st.metric("Simulated Attendance", f"{plan['current_pct']}%", plan["status"])
-        if plan["tone"] == "alert":
-            st.error(plan["summary"])
-        elif plan["tone"] == "warn":
-            st.warning(plan["summary"])
-        else:
-            st.success(plan["summary"])
-        st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_timetable_tab() -> None:
-    st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-    render_section_heading("Smart Timetable & Clash Detector")
-
-    with st.form("add_slot_form", clear_on_submit=True):
-        c1, c2, c3 = st.columns(3)
-        day = c1.selectbox("Day", ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])
-        slot = c2.selectbox("Time Slot", ["09:30 - 10:30", "10:30 - 11:30", "11:30 - 12:30", "01:30 - 02:30", "02:30 - 03:30"])
-        course = c3.text_input("Course Name", placeholder="Deep Learning")
-
-        c4, c5, c6 = st.columns(3)
-        room = c4.text_input("Room / Lab", placeholder="Lab-302")
-        faculty = c5.text_input("Faculty", placeholder="Dr. Sharma")
-        batch = c6.text_input("Batch", value="BCA-AI-A")
-
-        if st.form_submit_button("Add Slot & Run Clash Check"):
-            if course.strip() and room.strip() and faculty.strip():
-                new_row = pd.DataFrame(
-                    [{"Day": day, "Slot": slot, "Course": course.strip(), "Room": room.strip(), "Faculty": faculty.strip(), "Batch": batch.strip()}]
-                )
-                st.session_state["timetable_df"] = pd.concat([st.session_state["timetable_df"], new_row], ignore_index=True)
-                log_activity(f"Added timetable slot: {course.strip()} ({day} {slot})")
-                st.rerun()
-            else:
-                st.warning("Fill Course, Room, and Faculty before adding a slot.")
-
-    clashes_df = detect_timetable_clashes(st.session_state["timetable_df"])
-    if not clashes_df.empty:
-        st.error(f"{len(clashes_df)} Timetable Clash(es) Detected!")
-        st.dataframe(clashes_df, use_container_width=True, hide_index=True)
-    else:
-        st.success("Zero room, faculty, or batch clashes detected in the current schedule.")
-
-    st.dataframe(st.session_state["timetable_df"], use_container_width=True, hide_index=True)
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_ai_assistant_tab() -> None:
-    st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-    render_section_heading("IntelliCampus AI Campus Assistant")
-
-    q_col1, q_col2, q_col3 = st.columns(3)
-    quick_prompt = ""
-    if q_col1.button("Check 75% Attendance Status", use_container_width=True):
-        quick_prompt = "How is my 75% attendance status and safe bunks?"
-    if q_col2.button("Check CGPA & Exam Strategy", use_container_width=True):
-        quick_prompt = "How can I maintain a strong CGPA in internal exams?"
-    if q_col3.button("Search Campus Info Rules", use_container_width=True):
-        quick_prompt = "Show campus guidelines and academic rules"
-
-    user_prompt = st.text_input(
-        "Ask anything about attendance, marks, timetable, or campus-info",
-        value=quick_prompt,
-        placeholder="Type your question...",
-    )
-
-    if st.button("Ask IntelliCampus AI"):
-        if user_prompt.strip():
-            context = {
-                "attended_classes": st.session_state["attended_classes"],
-                "total_classes": st.session_state["total_classes"],
-                "cgpa": st.session_state["cgpa"],
-            }
-            reply = answer_campus_query(user_prompt, context, model_mod)
-            st.session_state["chat_history"].append(("You", user_prompt))
-            st.session_state["chat_history"].append(("IntelliCampus AI", reply))
-            log_activity("Queried IntelliCampus AI Assistant")
-
-    for speaker, msg in reversed(st.session_state["chat_history"][-6:]):
-        if speaker == "You":
-            st.info(f"**You:** {msg}")
-        else:
-            st.success(f"**IntelliCampus AI:** {msg}")
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_data_audit_tab() -> None:
-    st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-    render_section_heading("Schema-Validated CSV Import & Risk Scoring")
-
-    sample_template = pd.DataFrame(
-        [
-            {"Roll_No": "24bcan0260", "Student_Name": "Antriksh Meena", "Course": "Machine Learning", "Attended": 24, "Total_Classes": 28, "Internal_Marks": 27},
-            {"Roll_No": "24bcan0261", "Student_Name": "Rohan Sharma", "Course": "Machine Learning", "Attended": 18, "Total_Classes": 28, "Internal_Marks": 14},
-        ]
-    )
-    st.download_button(
-        "Download Sample CSV Template",
-        data=sample_template.to_csv(index=False).encode("utf-8"),
-        file_name="intellicampus_template.csv",
-        mime="text/csv",
-    )
-
-    uploaded = st.file_uploader("Upload Student Records CSV", type=["csv"])
-    if uploaded is not None:
-        raw_df = pd.read_csv(uploaded)
-        clean_df, err_df = validate_academic_csv(raw_df)
-        log_activity(f"Validated CSV upload ({len(clean_df)} valid, {len(err_df)} flagged)")
-
-        if not err_df.empty:
-            st.warning(f"{len(err_df)} row(s) failed validation:")
-            st.dataframe(err_df, use_container_width=True, hide_index=True)
-
-        if not clean_df.empty:
-            st.success(f"{len(clean_df)} valid record(s) processed with AI risk scores:")
-            st.dataframe(clean_df, use_container_width=True, hide_index=True)
-            st.download_button(
-                "Export Scored CSV Report",
-                data=clean_df.to_csv(index=False).encode("utf-8"),
-                file_name="intellicampus_scored_report.csv",
-                mime="text/csv",
-            )
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-    render_section_heading("Live Session Audit Log")
-    st.dataframe(pd.DataFrame(st.session_state["audit_log"]), use_container_width=True, hide_index=True)
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_main_dashboard() -> None:
+def render_sidebar() -> dict:
     with st.sidebar:
-        render_section_heading("Command Controls")
-        selected_role = st.selectbox(
-            "Switch Role View",
+        render_section_heading("Portal Controls")
+        st.session_state["role"] = st.selectbox(
+            "Active Role",
             ["Student", "Faculty", "Admin"],
             index=["Student", "Faculty", "Admin"].index(st.session_state["role"]),
         )
-        if selected_role != st.session_state["role"]:
-            st.session_state["role"] = selected_role
-            log_activity(f"Switched role view to {selected_role}")
-            st.rerun()
+        st.session_state["user_name"] = st.text_input("Display Name", value=st.session_state["user_name"])
+        st.session_state["roll_no"] = st.text_input("University ID / Roll No", value=st.session_state["roll_no"])
 
         st.divider()
-        st.caption(f"ID: {st.session_state['roll_no']}")
-        if st.button("Logout", use_container_width=True):
-            log_activity("Signed out")
-            st.session_state["authenticated"] = False
-            st.rerun()
+        render_section_heading("JECRC Branding & Contact")
+        st.session_state["jecrc_logo_url"] = st.text_input(
+            "JECRC Logo Image URL",
+            value=st.session_state["jecrc_logo_url"],
+            placeholder="Paste JECRC logo image link here...",
+        )
+        st.session_state["jecrc_banner_url"] = st.text_input(
+            "JECRC Campus Banner URL",
+            value=st.session_state["jecrc_banner_url"],
+            placeholder="Paste JECRC campus image link here...",
+        )
+        st.session_state["contact_phone"] = st.text_input("Campus Phone", value=st.session_state["contact_phone"])
+        st.session_state["contact_email"] = st.text_input("Campus Email", value=st.session_state["contact_email"])
+        st.session_state["contact_address"] = st.text_area("Campus Address", value=st.session_state["contact_address"], height=75)
+
+    return {
+        "university": JECRC_CONTACT["university"],
+        "address": st.session_state["contact_address"],
+        "phone": st.session_state["contact_phone"],
+        "email": st.session_state["contact_email"],
+        "website": JECRC_CONTACT["website"],
+    }
+
+
+def render_dashboard_tab() -> None:
+    df = st.session_state["courses_df"].copy()
+    total_attended = int(df["Attended"].sum())
+    total_classes = int(df["Total"].sum())
+    att_info = compute_attendance_summary(total_attended, total_classes, 75.0)
+    avg_internal = round(float(df["Internal (30)"].mean()), 1)
+    est_cgpa = round(min(10.0, (avg_internal / 30.0) * 10.0), 2)
+
+    render_kpi_row(
+        [
+            {"label": "Overall Attendance", "value": f"{att_info['pct']}%", "delta": att_info["note"], "tone": att_info["tone"]},
+            {"label": "Estimated CGPA", "value": f"{est_cgpa:.2f}", "delta": f"Avg Internal: {avg_internal}/30", "tone": "info"},
+            {"label": "Enrolled Subjects", "value": str(len(df)), "delta": f"ID: {st.session_state['roll_no']}", "tone": "good"},
+            {"label": "Active Notices", "value": str(len(st.session_state["notices"])), "delta": "JECRC Academic Feed", "tone": "warn"},
+        ]
+    )
+    st.markdown("")
+
+    left_col, right_col = st.columns([1.8, 1])
+
+    with left_col:
+        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
+        render_section_heading("Interactive Subject Attendance & Internal Marks")
+        edited_df = st.data_editor(
+            df,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="dynamic",
+            key="course_editor",
+        )
+        st.session_state["courses_df"] = edited_df
+
+        chart_df = edited_df.copy()
+        chart_df["Attendance (%)"] = ((chart_df["Attended"] / chart_df["Total"].replace(0, 1)) * 100).round(1)
+        st.bar_chart(chart_df.set_index("Course")[["Attendance (%)", "Internal (30)"]])
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with right_col:
+        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
+        render_section_heading("Live Attendance Simulator")
+        sim_total = st.slider("Total Classes", 10, 200, max(10, total_classes))
+        sim_att = st.slider("Attended Classes", 0, sim_total, min(total_attended, sim_total))
+        sim_target = st.slider("Target Criteria (%)", 65, 90, 75)
+        sim_result = compute_attendance_summary(sim_att, sim_total, float(sim_target))
+
+        st.metric("Projected Attendance", f"{sim_result['pct']}%", sim_result["status"])
+        if sim_result["tone"] == "alert":
+            st.error(sim_result["note"])
+        elif sim_result["tone"] == "warn":
+            st.warning(sim_result["note"])
+        else:
+            st.success(sim_result["note"])
+        st.markdown("</div>", unsafe_allow_html=True)
+
+
+def render_notices_and_contact_tab(contact_info: dict) -> None:
+    col1, col2 = st.columns([1.4, 1])
+
+    with col1:
+        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
+        render_section_heading("Campus Notices & Circulars")
+        st.dataframe(pd.DataFrame(st.session_state["notices"]), use_container_width=True, hide_index=True)
+
+        with st.form("new_notice_form", clear_on_submit=True):
+            n_title = st.text_input("Publish New Notice")
+            n_cat = st.selectbox("Category", ["Academic", "Exam", "Department", "Event"])
+            if st.form_submit_button("Post Notice"):
+                if n_title.strip():
+                    st.session_state["notices"].insert(
+                        0,
+                        {"Date": "Today", "Title": n_title.strip(), "Category": n_cat},
+                    )
+                    st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with col2:
+        st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
+        render_section_heading("JECRC University Contact Directory")
+        st.write(f"**Institution:** {contact_info['university']}")
+        st.write(f"**Campus Address:** {contact_info['address']}")
+        st.write(f"**Admission & Helpdesk:** {contact_info['phone']}")
+        st.write(f"**Official Email:** {contact_info['email']}")
+        st.write(f"**Website:** {contact_info['website']}")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+
+def main() -> None:
+    init_state()
+    contact_info = render_sidebar()
 
     render_hero_header(
         user_name=st.session_state["user_name"],
         role=st.session_state["role"],
+        logo_url=st.session_state["jecrc_logo_url"],
+        banner_url=st.session_state["jecrc_banner_url"],
+        contact=contact_info,
     )
 
-    tab1, tab2, tab3, tab4 = st.tabs(
-        [
-            "Command Overview",
-            "Smart Timetable",
-            "AI Campus Assistant",
-            "CSV Validator & Audit",
-        ]
-    )
+    tab1, tab2 = st.tabs(["Interactive Dashboard", "Notices & JECRC Contact"])
     with tab1:
-        render_overview_tab()
+        render_dashboard_tab()
     with tab2:
-        render_timetable_tab()
-    with tab3:
-        render_ai_assistant_tab()
-    with tab4:
-        render_data_audit_tab()
+        render_notices_and_contact_tab(contact_info)
 
-
-def main() -> None:
-    init_session_state()
-    if not st.session_state["authenticated"]:
-        render_login_screen()
-    else:
-        render_main_dashboard()
+    render_contact_footer(contact_info)
 
 
 if __name__ == "__main__":

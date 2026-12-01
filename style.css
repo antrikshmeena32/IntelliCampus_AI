@@ -1,11 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-    --bg-primary: #07090f;
-    --bg-secondary: #0d111c;
-    --glass-bg: rgba(17, 23, 38, 0.68);
-    --glass-border: rgba(255, 255, 255, 0.10);
-    --glass-hover: rgba(56, 189, 248, 0.35);
+    --bg-primary: #06080f;
+    --glass-bg: rgba(15, 22, 38, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.11);
+    --glass-hover: rgba(56, 189, 248, 0.42);
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
     --accent-cyan: #38bdf8;
@@ -22,18 +21,18 @@ html, body, [class*="css"] {
 
 .stApp {
     background:
-        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.14), transparent 34%),
-        radial-gradient(circle at 88% 15%, rgba(129, 140, 248, 0.14), transparent 36%),
-        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.08), transparent 40%),
+        radial-gradient(circle at 10% 8%, rgba(56, 189, 248, 0.16), transparent 34%),
+        radial-gradient(circle at 90% 12%, rgba(129, 140, 248, 0.16), transparent 36%),
+        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.10), transparent 42%),
         var(--bg-primary);
 }
 
 .stApp::before {
-    content: "INTELLICAMPUS AI • JECRC";
+    content: "INTELLICAMPUS AI • JECRC UNIVERSITY";
     position: fixed;
-    bottom: 18px;
-    right: 24px;
-    font-size: 0.72rem;
+    bottom: 16px;
+    right: 22px;
+    font-size: 0.70rem;
     font-weight: 700;
     letter-spacing: 0.18em;
     color: rgba(255, 255, 255, 0.14);
@@ -42,61 +41,100 @@ html, body, [class*="css"] {
 }
 
 section[data-testid="stSidebar"] {
-    background: rgba(10, 14, 24, 0.88);
+    background: rgba(9, 13, 24, 0.90);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border-right: 1px solid var(--glass-border);
 }
 
-.ic-hero-bar {
+.ic-hero-card {
+    position: relative;
+    overflow: hidden;
     background: var(--glass-bg);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border: 1px solid var(--glass-border);
-    border-radius: 18px;
-    padding: 1.25rem 1.5rem;
+    border-radius: 20px;
+    padding: 1.4rem 1.65rem;
     margin-bottom: 1.25rem;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+.ic-hero-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.16;
+    pointer-events: none;
+}
+
+.ic-hero-inner {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 1rem;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
-.ic-brand-wrap {
+.ic-brand-left {
     display: flex;
     align-items: center;
-    gap: 0.95rem;
+    gap: 1rem;
 }
 
-.ic-logo-badge {
-    width: 46px;
-    height: 46px;
-    border-radius: 12px;
+.ic-logo-img {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: #ffffff;
+    box-shadow: 0 6px 20px rgba(14, 165, 233, 0.30);
+}
+
+.ic-logo-fallback {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
     background: linear-gradient(135deg, #0ea5e9, #6366f1);
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 800;
-    font-size: 1.15rem;
+    font-size: 1.25rem;
     color: #ffffff;
-    box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+    box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
 }
 
 .ic-title {
-    font-size: 1.35rem;
-    font-weight: 800;
     margin: 0;
+    font-size: 1.48rem;
+    font-weight: 800;
     background: linear-gradient(90deg, #ffffff, #38bdf8, #818cf8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
 .ic-subtitle {
-    margin: 0.15rem 0 0 0;
-    font-size: 0.84rem;
+    margin: 0.2rem 0 0 0;
+    font-size: 0.86rem;
     color: var(--text-secondary);
+}
+
+.ic-contact-strip {
+    margin-top: 0.9rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.15rem;
+    font-size: 0.80rem;
+    color: #cbd5e1;
+    position: relative;
+    z-index: 2;
 }
 
 .ic-pill-group {
@@ -111,21 +149,20 @@ section[data-testid="stSidebar"] {
     border-radius: 999px;
     font-size: 0.78rem;
     font-weight: 600;
-    letter-spacing: 0.03em;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--glass-border);
     color: var(--text-primary);
 }
 
 .ic-pill-role {
-    background: rgba(56, 189, 248, 0.15);
-    border-color: rgba(56, 189, 248, 0.4);
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.45);
     color: #7dd3fc;
 }
 
 .ic-pill-live {
-    background: rgba(16, 185, 129, 0.14);
-    border-color: rgba(16, 185, 129, 0.38);
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(16, 185, 129, 0.40);
     color: #6ee7b7;
 }
 
@@ -135,7 +172,7 @@ section[data-testid="stSidebar"] {
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--glass-border);
     border-radius: 16px;
-    padding: 1.1rem 1.2rem;
+    padding: 1.15rem 1.25rem;
     transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     height: 100%;
@@ -144,11 +181,11 @@ section[data-testid="stSidebar"] {
 .ic-kpi-card:hover {
     transform: translateY(-3px);
     border-color: var(--glass-hover);
-    box-shadow: 0 12px 28px rgba(14, 165, 233, 0.16);
+    box-shadow: 0 12px 30px rgba(14, 165, 233, 0.18);
 }
 
 .ic-kpi-label {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -157,7 +194,7 @@ section[data-testid="stSidebar"] {
 }
 
 .ic-kpi-value {
-    font-size: 1.75rem;
+    font-size: 1.8rem;
     font-weight: 800;
     color: var(--text-primary);
     line-height: 1.15;
@@ -165,7 +202,7 @@ section[data-testid="stSidebar"] {
 
 .ic-kpi-delta {
     margin-top: 0.45rem;
-    font-size: 0.8rem;
+    font-size: 0.80rem;
     font-weight: 600;
 }
 
@@ -180,14 +217,14 @@ section[data-testid="stSidebar"] {
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--glass-border);
     border-radius: 16px;
-    padding: 1.15rem 1.25rem;
+    padding: 1.2rem 1.3rem;
     margin-bottom: 1rem;
 }
 
 .ic-section-head {
-    font-size: 1.02rem;
+    font-size: 1.05rem;
     font-weight: 700;
-    margin: 0 0 0.75rem 0;
+    margin: 0 0 0.8rem 0;
     background: linear-gradient(90deg, #38bdf8, #a5b4fc);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -196,54 +233,43 @@ section[data-testid="stSidebar"] {
 div[data-testid="stTabs"] button {
     background: rgba(255, 255, 255, 0.03);
     border-radius: 10px 10px 0 0;
-    border: 1px solid transparent;
     color: var(--text-secondary);
     font-weight: 600;
-    padding: 0.55rem 1rem;
+    padding: 0.55rem 1.05rem;
 }
 
 div[data-testid="stTabs"] button[aria-selected="true"] {
-    background: rgba(56, 189, 248, 0.14);
-    border-color: rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.40);
     color: #ffffff;
 }
 
 div.stButton > button {
     background: linear-gradient(135deg, #0284c7, #4f46e5);
     color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 10px;
     font-weight: 600;
-    padding: 0.5rem 1.1rem;
+    padding: 0.52rem 1.15rem;
     transition: all 0.2s ease;
 }
 
 div.stButton > button:hover {
     transform: translateY(-1px);
-    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.35);
-    border-color: rgba(56, 189, 248, 0.6);
+    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.38);
+    border-color: rgba(56, 189, 248, 0.65);
 }
 
-div[data-testid="stDataFrame"] {
-    border: 1px solid var(--glass-border);
+.ic-footer {
+    margin-top: 1.5rem;
+    padding: 1rem 1.3rem;
     border-radius: 14px;
-    overflow: hidden;
-}
-
-::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
-}
-
-::-webkit-scrollbar-track {
-    background: #07090f;
-}
-
-::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.28);
-    border-radius: 999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: rgba(56, 189, 248, 0.5);
+    background: rgba(10, 14, 24, 0.78);
+    border: 1px solid var(--glass-border);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.80rem;
+    color: var(--text-secondary);
 }
