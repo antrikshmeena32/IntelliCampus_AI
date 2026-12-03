@@ -1,3 +1,4 @@
+import base64
 import csv
 import hashlib
 import io
@@ -43,8 +44,15 @@ from database import (
 JECRC_CREST_URL = (
     "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS67XBY6Bv44ZC-AsuurG8c5lzTldf2jXR2BCGislwppA&s=10"
 )
-CAMPUS_ADDRESS = "Plot No. IS-2036 to IS-2039, Ramchandrapura Industrial Area, Sitapura, Vidhani, Jaipur, Rajasthan 303905"
-CAMPUS_CONTACT = "JECRC University, Jaipur • Department of Computer Applications • +91-141-2770232 • info@jecrcu.edu.in"
+JECRC_CAMPUS_IMAGE_URL = JECRC_CREST_URL
+CAMPUS_ADDRESS = (
+    "Plot No. IS-2036 to IS-2039, Ramchandrapura Industrial Area, "
+    "Vidhani, Sitapura Extension, Jaipur–303905 Rajasthan, India"
+)
+CAMPUS_CONTACT = (
+    "JECRC University, Jaipur • Department of Computer Applications • "
+    "+91-141-2770232 • info@jecrcu.edu.in"
+)
 
 
 st.set_page_config(
@@ -59,6 +67,15 @@ def load_css(path_str: str = "style.css") -> None:
     css_file = Path(path_str)
     if css_file.exists():
         st.markdown(f"<style>{css_file.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+
+
+def _img_src_or_url(local_path: str, fallback_url: str) -> str:
+    p = Path(local_path)
+    if p.exists() and p.is_file():
+        ext = p.suffix.lower().lstrip(".") or "jpg"
+        b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
+        return f"data:image/{ext};base64,{b64}"
+    return fallback_url
 
 
 def hash_password(pw: str) -> str:
@@ -116,34 +133,13 @@ def send_marks_email(recipient_email: str, subject: str, body: str) -> tuple[boo
     return True, "Demo Log Mode (Configure SMTP_HOST/USER/PASS for live email)"
 
 
-def render_top_bar_and_hero(user: dict | None = None) -> None:
+def render_top_bar(user: dict) -> None:
     ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y • %I:%M:%S %p IST")
-    user_label = f"{user['full_name']} ({user['role']})" if user else "Guest Portal"
-
     st.markdown(
         f"""
         <div class="top-status-bar">
             <span><strong>JECRC UNIVERSITY, JAIPUR</strong> — IntelliCampus AI</span>
-            <span>{user_label} • {ist_now}</span>
-        </div>
-        <div class="ic-hero-banner">
-            <div class="ic-hero-flex">
-                <div class="ic-hero-left">
-                    <img src="{JECRC_CREST_URL}" class="ic-crest-img" alt="JECRC University Crest" />
-                    <div>
-                        <h1 class="ic-hero-title">INTELLICAMPUS AI</h1>
-                        <p class="ic-hero-sub">AI-Powered Multi-Role Student Management & Academic Analytics System</p>
-                    </div>
-                </div>
-                <div>
-                    <span class="notice-tag">BCA (AI & DS) • BATCH 2024–2027</span>
-                </div>
-            </div>
-            <div class="ic-hero-meta">
-                <span>📍 {CAMPUS_ADDRESS}</span>
-                <span>📞 +91-141-2770232</span>
-                <span>✉️ info@jecrcu.edu.in</span>
-            </div>
+            <span>{user['full_name']} ({user['role']}) • {ist_now}</span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -190,41 +186,88 @@ def students_to_df(rows: list[tuple]) -> pd.DataFrame:
 
 
 def render_auth_screen() -> None:
-    render_top_bar_and_hero(None)
-    st.info("Demo Credentials — Admin: `admin` / `admin123` | Faculty: `faculty` / `faculty123` | Student: `24bcan0260` / `student123`")
+    logo_src = _img_src_or_url("assets/jecrc_logo.png", JECRC_CREST_URL)
+    campus_src = _img_src_or_url("assets/jecrc_campus.jpg", JECRC_CAMPUS_IMAGE_URL)
 
-    tab_login, tab_reg = st.tabs(["Login", "Register (Student / Faculty)"])
+    left_col, _, right_col = st.columns([1.35, 0.12, 1.0])
 
-    with tab_login:
-        with st.form("login_form"):
-            username = st.text_input("Username or Roll Number")
-            password = st.text_input("Password", type="password")
-            submitted = st.form_submit_button("Sign In")
-            if submitted:
-                auth_user = verify_user(username, hash_password(password))
-                if auth_user:
-                    st.session_state["user"] = auth_user
-                    st.rerun()
-                else:
-                    st.error("Invalid username or password.")
+    with left_col:
+        st.markdown(
+            f"""
+            <div class="jecrc-header-row">
+                <div class="jecrc-shield-box">
+                    <img src="{logo_src}" alt="JECRC University" />
+                </div>
+                <div>
+                    <h1 class="jecrc-uni-title">JECRC University</h1>
+                    <p class="jecrc-uni-sub">Build Your World — Jaipur | NCR Alwar</p>
+                </div>
+            </div>
+            <img src="{campus_src}" class="jecrc-campus-img" alt="JECRC University Campus" />
+            <div class="jecrc-info-card">
+                <div class="jecrc-info-addr">
+                    JECRC University Campus: {CAMPUS_ADDRESS}
+                </div>
+                <div class="jecrc-info-motto">
+                    Private University Estd. Under 2 (f) and 12(B) of UGC Act 1956 • Founded: 2012, Jaipur • Motto: Build Your World
+                </div>
+                <div class="jecrc-meta-line">
+                    <span><strong>Phone:</strong> 091166 42285</span>
+                    <span><strong>Hours:</strong> Opens at 8:00 AM</span>
+                    <span><strong>School type:</strong> Private university</span>
+                    <span><strong>Colors:</strong> White, Red</span>
+                </div>
+            </div>
+            <div class="jecrc-social-row">
+                <a class="jecrc-social-pill" href="https://www.instagram.com/jecrcuniversity/" target="_blank">Instagram</a>
+                <a class="jecrc-social-pill" href="https://www.linkedin.com/school/jecrcuniversity/" target="_blank">Linkedin</a>
+                <a class="jecrc-social-pill" href="https://www.youtube.com/@JECRCUniversityOfficial" target="_blank">YouTube</a>
+                <a class="jecrc-social-pill" href="https://www.facebook.com/JECRCUniversity/" target="_blank">Facebook</a>
+                <a class="jecrc-social-pill" href="https://x.com/JECRCUniversity" target="_blank">X</a>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-    with tab_reg:
-        with st.form("register_form"):
-            full_name = st.text_input("Full Name")
-            reg_user = st.text_input("Choose Username")
-            reg_role = st.selectbox("Role", ["Student", "Faculty"])
-            reg_roll = st.text_input("University Roll No (Required for Student)")
-            reg_pw = st.text_input("Create Password", type="password")
-            reg_btn = st.form_submit_button("Create Account")
-            if reg_btn:
-                if not full_name.strip() or not reg_user.strip() or not reg_pw:
-                    st.warning("Full Name, Username, and Password are required.")
-                else:
-                    ok, msg = register_user(full_name, reg_user, hash_password(reg_pw), reg_role, reg_roll)
-                    if ok:
-                        st.success(f"{msg} You can log in now.")
+    with right_col:
+        st.markdown("<br>", unsafe_allow_html=True)
+        tab_login, tab_reg = st.tabs(["Login", "Register"])
+
+        with tab_login:
+            with st.form("login_form"):
+                username = st.text_input("Username")
+                password = st.text_input("Password", type="password")
+                submitted = st.form_submit_button("Login")
+                if submitted:
+                    auth_user = verify_user(username, hash_password(password))
+                    if auth_user:
+                        st.session_state["user"] = auth_user
+                        st.rerun()
                     else:
-                        st.error(msg)
+                        st.error("Invalid username or password.")
+
+            with st.expander("Demo Credentials"):
+                st.write("**Admin:** `admin` / `admin123`")
+                st.write("**Faculty:** `faculty` / `faculty123`")
+                st.write("**Student:** `24bcan0260` / `student123`")
+
+        with tab_reg:
+            with st.form("register_form"):
+                full_name = st.text_input("Full Name")
+                reg_user = st.text_input("Username")
+                reg_role = st.selectbox("Role", ["Student", "Faculty"])
+                reg_roll = st.text_input("University Roll No (Required for Student)")
+                reg_pw = st.text_input("Password", type="password")
+                reg_btn = st.form_submit_button("Register")
+                if reg_btn:
+                    if not full_name.strip() or not reg_user.strip() or not reg_pw:
+                        st.warning("Full Name, Username, and Password are required.")
+                    else:
+                        ok, msg = register_user(full_name, reg_user, hash_password(reg_pw), reg_role, reg_roll)
+                        if ok:
+                            st.success(f"{msg} Switch to the Login tab to sign in.")
+                        else:
+                            st.error(msg)
 
 
 def render_analytics_overview(df: pd.DataFrame) -> None:
@@ -332,7 +375,10 @@ def render_marks_and_csv_tab(can_manage: bool) -> None:
                     st.rerun()
 
     with t_csv:
-        template_csv = "name,roll_no,department,email,sem1_marks,sem2_marks,end_term_marks,attendance,study_hours\nRohan Sharma,24BCAN0261,BCA (AI & DS),rohan@jecrcu.edu.in,80,82,85,84,14\n"
+        template_csv = (
+            "name,roll_no,department,email,sem1_marks,sem2_marks,end_term_marks,attendance,study_hours\n"
+            "Rohan Sharma,24BCAN0261,BCA (AI & DS),rohan@jecrcu.edu.in,80,82,85,84,14\n"
+        )
         st.download_button(
             "Download CSV Template",
             data=template_csv.encode("utf-8"),
@@ -350,7 +396,7 @@ def render_marks_and_csv_tab(can_manage: bool) -> None:
                     st.error(f"Missing mandatory columns. Required: {', '.join(sorted(required_cols))}")
                 else:
                     inserted = 0
-                    for row_idx, r in enumerate(reader, start=2):
+                    for r in reader:
                         norm = {k.strip().lower(): (v.strip() if v else "") for k, v in r.items() if k}
                         if not norm.get("name") or not norm.get("roll_no"):
                             continue
@@ -432,7 +478,9 @@ def render_student_portal(user: dict) -> None:
             )
 
         st.markdown('<div class="ic-card">', unsafe_allow_html=True)
-        st.markdown(f"**Student:** {s_name} | **Roll No:** `{s_roll}` | **Department:** {s_dept} | **Email:** {s_email or 'N/A'}")
+        st.markdown(
+            f"**Student:** {s_name} | **Roll No:** `{s_roll}` | **Department:** {s_dept} | **Email:** {s_email or 'N/A'}"
+        )
         st.dataframe(res_df, use_container_width=True, hide_index=True)
 
         c_dl, c_pr = st.columns([1, 1])
@@ -706,7 +754,7 @@ def main() -> None:
             st.session_state["user"] = None
             st.rerun()
 
-    render_top_bar_and_hero(user)
+    render_top_bar(user)
 
     if nav == "Analytics & Roster":
         render_analytics_overview(students_to_df(get_students()))

@@ -1,176 +1,142 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-    --navy-dark: #070d19;
-    --navy-card: rgba(15, 29, 58, 0.82);
-    --navy-bar: rgba(20, 40, 80, 0.78);
-    --gold: #f3b859;
-    --crimson: #a81c24;
-    --border-gold: rgba(243, 184, 89, 0.35);
-    --border-subtle: rgba(255, 255, 255, 0.12);
-    --text-light: #f8fafc;
-    --text-muted: #cbd5e1;
+    --bg-canvas: #0e1117;
+    --bg-surface: #161a22;
+    --border-line: rgba(255, 255, 255, 0.12);
+    --crimson-btn: #b5372a;
+    --crimson-hover: #c93f31;
+    --text-main: #f1f5f9;
+    --text-sub: #94a3b8;
 }
 
 html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
-    color: var(--text-light);
+    color: var(--text-main);
 }
 
 .stApp {
-    background:
-        radial-gradient(circle at 12% 8%, rgba(243, 184, 89, 0.10), transparent 34%),
-        radial-gradient(circle at 88% 12%, rgba(20, 40, 80, 0.45), transparent 40%),
-        var(--navy-dark);
+    background-color: var(--bg-canvas);
 }
 
-.top-status-bar {
+.jecrc-header-row {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    background: var(--navy-bar);
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    padding: 8px 16px;
+    gap: 18px;
     margin-bottom: 14px;
-    font-size: 13px;
-}
-
-.ic-hero-banner {
-    background: linear-gradient(135deg, rgba(20, 40, 80, 0.92), rgba(10, 18, 36, 0.95));
-    border: 1px solid var(--border-gold);
-    border-radius: 16px;
-    padding: 18px 22px;
-    margin-bottom: 16px;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-}
-
-.ic-hero-flex {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 14px;
 }
 
-.ic-hero-left {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-}
-
-.ic-crest-img {
-    width: 68px;
-    height: 68px;
-    border-radius: 12px;
-    object-fit: contain;
+.jecrc-shield-box {
     background: #ffffff;
-    padding: 4px;
-    border: 1px solid var(--border-gold);
+    border-radius: 0 0 28px 28px;
+    padding: 10px 16px 14px 16px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.ic-hero-title {
-    margin: 0;
+.jecrc-shield-box img {
+    height: 76px;
+    width: auto;
+    object-fit: contain;
+}
+
+.jecrc-uni-title {
     font-size: 1.45rem;
-    font-weight: 800;
+    font-weight: 700;
     color: #ffffff;
+    margin: 0;
+    line-height: 1.2;
 }
 
-.ic-hero-sub {
-    margin: 3px 0 0 0;
+.jecrc-uni-sub {
     font-size: 0.85rem;
-    color: var(--gold);
-    font-weight: 600;
+    color: var(--text-sub);
+    margin: 3px 0 0 0;
 }
 
-.ic-hero-meta {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.10);
-    font-size: 0.8rem;
-    color: var(--text-muted);
+.jecrc-campus-img {
+    width: 100%;
+    max-height: 310px;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--border-line);
+    margin-bottom: 12px;
+}
+
+.jecrc-info-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
+.jecrc-info-addr {
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 4px;
+}
+
+.jecrc-info-motto {
+    color: var(--text-sub);
+    font-size: 0.78rem;
+    margin-bottom: 8px;
+}
+
+.jecrc-meta-line {
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
+    gap: 16px;
+    color: #cbd5e1;
+    font-size: 0.78rem;
 }
 
-.kpi-box {
-    background: linear-gradient(135deg, rgba(20, 40, 80, 0.94), rgba(15, 23, 42, 0.96));
-    border: 1px solid var(--border-gold);
-    border-radius: 14px;
-    padding: 18px 20px;
-    margin-bottom: 12px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.28);
-    transition: transform 0.2s ease, border-color 0.2s ease;
-}
-
-.kpi-box:hover {
-    transform: translateY(-2px);
-    border-color: rgba(243, 184, 89, 0.75);
-}
-
-.kpi-label {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    margin-bottom: 6px;
-}
-
-.kpi-value {
-    font-size: 28px;
-    font-weight: 800;
-    color: var(--gold);
-    line-height: 1.15;
-}
-
-.notice-tag {
-    display: inline-block;
-    background: var(--crimson);
-    color: #ffffff;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin-bottom: 6px;
-}
-
-.ic-card {
-    background: var(--navy-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 16px 18px;
+.jecrc-social-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-bottom: 14px;
 }
 
-.ic-footer {
-    margin-top: 20px;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: rgba(12, 22, 42, 0.85);
-    border: 1px solid var(--border-subtle);
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
+.jecrc-social-pill {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    color: #e2e8f0;
+    text-decoration: none;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-@media print {
-    section[data-testid="stSidebar"],
-    .stButton,
-    .stDownloadButton,
-    div[data-testid="stToolbar"],
-    .top-status-bar {
-        display: none !important;
-    }
-    .stApp {
-        background: #ffffff !important;
-        color: #000000 !important;
-    }
+.jecrc-social-pill:hover {
+    border-color: rgba(255, 255, 255, 0.35);
+    background: #1f2530;
+}
+
+div[data-testid="stTabs"] button[aria-selected="true"] {
+    color: #ffffff !important;
+    border-bottom: 2px solid var(--crimson-btn) !important;
+}
+
+div.stButton > button,
+div[data-testid="stFormSubmitButton"] > button {
+    background-color: var(--crimson-btn) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    width: 100%;
+    padding: 0.55rem 1rem !important;
+}
+
+div.stButton > button:hover,
+div[data-testid="stFormSubmitButton"] > button:hover {
+    background-color: var(--crimson-hover) !important;
 }
