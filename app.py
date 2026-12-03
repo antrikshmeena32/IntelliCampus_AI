@@ -1,3 +1,4 @@
+from datetime import datetime
 import math
 import streamlit as st
 import pandas as pd
@@ -11,6 +12,15 @@ from dashboard_ui import (
     render_section_heading,
     render_contact_footer,
 )
+from database import (
+    init_db,
+    fetch_courses_df,
+    save_courses_df,
+    fetch_notices_df,
+    add_notice,
+    fetch_timetable_df,
+    add_timetable_slot,
+)
 
 
 st.set_page_config(
@@ -21,11 +31,11 @@ st.set_page_config(
 )
 
 load_custom_css("style.css")
+init_db()
 
 
 def init_state() -> None:
     defaults = {
-        "authenticated": True,
         "user_name": "Antriksh Meena",
         "roll_no": "24bcan0260",
         "role": "Student",
@@ -34,19 +44,6 @@ def init_state() -> None:
         "contact_phone": JECRC_CONTACT["phone"],
         "contact_email": JECRC_CONTACT["email"],
         "contact_address": JECRC_CONTACT["address"],
-        "courses_df": pd.DataFrame(
-            [
-                {"Course": "Machine Learning", "Attended": 24, "Total": 28, "Internal (30)": 27},
-                {"Course": "Data Science", "Attended": 22, "Total": 28, "Internal (30)": 25},
-                {"Course": "Cloud & Web Tech", "Attended": 25, "Total": 28, "Internal (30)": 28},
-                {"Course": "Database Systems", "Attended": 21, "Total": 28, "Internal (30)": 24},
-            ]
-        ),
-        "notices": [
-            {"Date": "01 Dec 2026", "Title": "End-Semester Practical Exam Schedule Released", "Category": "Exam"},
-            {"Date": "28 Nov 2026", "Title": "Minimum 75% Attendance Verification Notice", "Category": "Academic"},
-            {"Date": "25 Nov 2026", "Title": "AI & Data Science Project Showcase Registration", "Category": "Department"},
-        ],
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -88,14 +85,8 @@ def render_sidebar() -> dict:
 
         st.divider()
         render_section_heading("JECRC Branding & Contact")
-        st.session_state["jecrc_logo_url"] = st.text_input(
-            "JECRC Logo Image URL",
-            value=st.session_state["jecrc_logo_url"],
-        )
-        st.session_state["jecrc_banner_url"] = st.text_input(
-            "JECRC Campus Banner URL",
-            value=st.session_state["jecrc_banner_url"],
-        )
+        st.session_state["jecrc_logo_url"] = st.text_input("JECRC Logo URL", value=st.session_state["jecrc_logo_url"])
+        st.session_state["jecrc_banner_url"] = st.text_input("JECRC Banner URL", value=st.session_state["jecrc_banner_url"])
         st.session_state["contact_phone"] = st.text_input("Campus Phone", value=st.session_state["contact_phone"])
         st.session_state["contact_email"] = st.text_input("Campus Email", value=st.session_state["contact_email"])
         st.session_state["contact_address"] = st.text_area("Campus Address", value=st.session_state["contact_address"], height=75)
@@ -110,11 +101,13 @@ def render_sidebar() -> dict:
 
 
 def render_dashboard_tab() -> None:
-    df = st.session_state["courses_df"].copy()
-    total_attended = int(df["Attended"].sum())
-    total_classes = int(df["Total"].sum())
+    df = fetch_courses_df()
+    notices_df = fetch_notices_df()
+
+    total_attended = int(df["Attended"].sum()) if not df.empty else 0
+    total_classes = int(df["Total"].sum()) if not df.empty else 0
     att_info = compute_attendance_summary(total_attended, total_classes, 75.0)
-    avg_internal = round(float(df["Internal (30)"].mean()), 1)
+    avg_internal = round(float(df["Internal (30)"].mean()), 1) if not df.empty else 0.0
     est_cgpa = round(min(10.0, (avg_internal / 30.0) * 10.0), 2)
 
     render_kpi_row(
@@ -122,7 +115,7 @@ def render_dashboard_tab() -> None:
             {"label": "Overall Attendance", "value": f"{att_info['pct']}%", "delta": att_info["note"], "tone": att_info["tone"]},
             {"label": "Estimated CGPA", "value": f"{est_cgpa:.2f}", "delta": f"Avg Internal: {avg_internal}/30", "tone": "info"},
             {"label": "Enrolled Subjects", "value": str(len(df)), "delta": f"ID: {st.session_state['roll_no']}", "tone": "good"},
-            {"label": "Active Notices", "value": str(len(st.session_state["notices"])), "delta": "JECRC Academic Feed", "tone": "warn"},
+            {"label": "Active Notices", "value": str(len(notices_df)), "delta": "Synced in SQLite", "tone": "warn"},
         ]
     )
     st.markdown("")
@@ -131,19 +124,23 @@ def render_dashboard_tab() -> None:
 
     with left_col:
         st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-        render_section_heading("Interactive Subject Attendance & Internal Marks")
+        render_section_heading("Course Attendance & Internal Marks")
         edited_df = st.data_editor(
             df,
             use_container_width=True,
             hide_index=True,
             num_rows="dynamic",
-            key="course_editor",
+            key="db_course_editor",
         )
-        st.session_state["courses_df"] = edited_df
+        if st.button("Save Course Changes to Database"):
+            save_courses_df(edited_df)
+            st.success("Course records saved to intellicampus.db.")
+            st.rerun()
 
-        chart_df = edited_df.copy()
-        chart_df["Attendance (%)"] = ((chart_df["Attended"] / chart_df["Total"].replace(0, 1)) * 100).round(1)
-        st.bar_chart(chart_df.set_index("Course")[["Attendance (%)", "Internal (30)"]])
+        if not edited_df.empty:
+            chart_df = edited_df.copy()
+            chart_df["Attendance (%)"] = ((chart_df["Attended"] / chart_df["Total"].replace(0, 1)) * 100).round(1)
+            st.bar_chart(chart_df.set_index("Course")[["Attendance (%)", "Internal (30)"]])
         st.markdown("</div>", unsafe_allow_html=True)
 
     with right_col:
@@ -164,35 +161,57 @@ def render_dashboard_tab() -> None:
         st.markdown("</div>", unsafe_allow_html=True)
 
 
-def render_notices_and_contact_tab(contact_info: dict) -> None:
-    col1, col2 = st.columns([1.4, 1])
+def render_timetable_and_notices_tab(contact_info: dict) -> None:
+    top_left, top_right = st.columns([1.4, 1])
 
-    with col1:
+    with top_left:
         st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-        render_section_heading("Campus Notices & Circulars")
-        st.dataframe(pd.DataFrame(st.session_state["notices"]), use_container_width=True, hide_index=True)
+        render_section_heading("Campus Timetable")
+        tt_df = fetch_timetable_df()
+        st.dataframe(tt_df, use_container_width=True, hide_index=True)
 
-        with st.form("new_notice_form", clear_on_submit=True):
-            n_title = st.text_input("Publish New Notice")
-            n_cat = st.selectbox("Category", ["Academic", "Exam", "Department", "Event"])
-            if st.form_submit_button("Post Notice"):
-                if n_title.strip():
-                    st.session_state["notices"].insert(
-                        0,
-                        {"Date": "Today", "Title": n_title.strip(), "Category": n_cat},
-                    )
+        with st.form("add_tt_slot_form", clear_on_submit=True):
+            c1, c2, c3 = st.columns(3)
+            day = c1.selectbox("Day", ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])
+            slot = c2.text_input("Time Slot", placeholder="09:30 - 10:30")
+            course = c3.text_input("Course", placeholder="Artificial Intelligence")
+            c4, c5, c6 = st.columns(3)
+            room = c4.text_input("Room", placeholder="Lab-302")
+            faculty = c5.text_input("Faculty", placeholder="Dr. Sharma")
+            batch = c6.text_input("Batch", value="BCA-AI-A")
+            if st.form_submit_button("Add Slot"):
+                if slot.strip() and course.strip() and room.strip() and faculty.strip():
+                    add_timetable_slot(day, slot, course, room, faculty, batch)
                     st.rerun()
+                else:
+                    st.warning("Fill Slot, Course, Room, and Faculty.")
         st.markdown("</div>", unsafe_allow_html=True)
 
-    with col2:
+    with top_right:
         st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
-        render_section_heading("JECRC University Contact Directory")
-        st.write(f"**Institution:** {contact_info['university']}")
-        st.write(f"**Campus Address:** {contact_info['address']}")
-        st.write(f"**Admission & Helpdesk:** {contact_info['phone']}")
-        st.write(f"**Official Email:** {contact_info['email']}")
+        render_section_heading("JECRC Contact Directory")
+        st.write(f"**University:** {contact_info['university']}")
+        st.write(f"**Address:** {contact_info['address']}")
+        st.write(f"**Phone:** {contact_info['phone']}")
+        st.write(f"**Email:** {contact_info['email']}")
         st.write(f"**Website:** {contact_info['website']}")
         st.markdown("</div>", unsafe_allow_html=True)
+
+    st.markdown('<div class="ic-panel">', unsafe_allow_html=True)
+    render_section_heading("Notices & Circulars")
+    st.dataframe(fetch_notices_df(), use_container_width=True, hide_index=True)
+
+    with st.form("post_notice_form", clear_on_submit=True):
+        n_col1, n_col2, n_col3 = st.columns([2.5, 1, 0.8])
+        n_title = n_col1.text_input("New Notice Title", placeholder="Enter notice announcement...")
+        n_cat = n_col2.selectbox("Category", ["Academic", "Exam", "Department", "Event"])
+        with n_col3:
+            st.markdown("<br>", unsafe_allow_html=True)
+            submitted = st.form_submit_button("Publish", use_container_width=True)
+        if submitted and n_title.strip():
+            add_notice(datetime.now().strftime("%d %b %Y"), n_title, n_cat)
+            st.rerun()
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def main() -> None:
@@ -207,11 +226,11 @@ def main() -> None:
         contact=contact_info,
     )
 
-    tab1, tab2 = st.tabs(["Interactive Dashboard", "Notices & JECRC Contact"])
+    tab1, tab2 = st.tabs(["Interactive Dashboard", "Timetable, Notices & Contact"])
     with tab1:
         render_dashboard_tab()
     with tab2:
-        render_notices_and_contact_tab(contact_info)
+        render_timetable_and_notices_tab(contact_info)
 
     render_contact_footer(contact_info)
 

@@ -41,20 +41,14 @@ def render_hero_header(
     contact: dict | None = None,
 ) -> None:
     info = contact or JECRC_CONTACT
-    logo_src = _resolve_image_src(
-        logo_url,
-        ["assets/jecrc_logo.png", "assets/logo.png", "assets/jecrc.jpg", "assets/logo.jpg"],
-    )
-    banner_src = _resolve_image_src(
-        banner_url,
-        ["assets/jecrc_banner.jpg", "assets/jecrc_campus.jpg", "assets/banner.png"],
-    )
+    logo_src = _resolve_image_src(logo_url, ["assets/jecrc_logo.png", "assets/logo.png"])
+    banner_src = _resolve_image_src(banner_url, ["assets/jecrc_banner.jpg", "assets/banner.png"])
 
-    if logo_src:
-        logo_html = f'<img src="{logo_src}" class="ic-logo-img" alt="JECRC Logo" />'
-    else:
-        logo_html = '<div class="ic-logo-fallback">JU</div>'
-
+    logo_html = (
+        f'<img src="{logo_src}" class="ic-logo-img" alt="JECRC Logo" />'
+        if logo_src
+        else '<div class="ic-logo-fallback">JU</div>'
+    )
     bg_html = f'<div class="ic-hero-bg" style="background-image:url(\'{banner_src}\');"></div>' if banner_src else ""
 
     st.markdown(
