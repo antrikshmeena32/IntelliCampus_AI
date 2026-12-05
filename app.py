@@ -41,7 +41,7 @@ from database import (
     verify_user,
 )
 
-JECRC_CREST_URL = "https://share.google/yRbMUe9r5ofeGIyqM"
+JECRC_CREST_URL = "https://share.google/l4HaUmDTeV6vprXbc"
 JECRC_CAMPUS_IMAGE_URL = (
     "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9St2dE83jkzRz0u4DYJLq31LARJMb-8u1l8pVExgLPkY-ABLeQQ0qAZQenIh_8YIjQ79PCFizKKR-eW88GzIvkUeoVNVOo68plq-DADkPDfm3c-9ZPKFDz5_ZhJm3YtxY-WgG3GMQ=s1360-w1360-h1020-rw"
 )
