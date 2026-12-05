@@ -4,7 +4,9 @@ import hashlib
 import io
 import math
 import os
+import re
 import smtplib
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -41,6 +43,9 @@ from database import (
     verify_user,
 )
 
+BASE_DIR = Path(__file__).resolve().parent
+EXT_DB_PATH = BASE_DIR / "intellicampus_features.db"
+
 JECRC_CREST_URL = "https://share.google/l4HaUmDTeV6vprXbc"
 JECRC_CAMPUS_IMAGE_URL = (
     "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9St2dE83jkzRz0u4DYJLq31LARJMb-8u1l8pVExgLPkY-ABLeQQ0qAZQenIh_8YIjQ79PCFizKKR-eW88GzIvkUeoVNVOo68plq-DADkPDfm3c-9ZPKFDz5_ZhJm3YtxY-WgG3GMQ=s1360-w1360-h1020-rw"
@@ -54,7 +59,6 @@ CAMPUS_CONTACT = (
     "+91-141-2770232 • info@jecrcu.edu.in"
 )
 
-
 st.set_page_config(
     page_title="IntelliCampus AI | JECRC University",
     page_icon="🎓",
@@ -63,20 +67,152 @@ st.set_page_config(
 )
 
 
+# ---------------------------------------------------------------------------
+# Extended SQLite Store for New Modules (Projects, Mentor Chat, Parent Dues/Chat,
+# Admission Queries, Events/Gallery, and College RAG Docs)
+# ---------------------------------------------------------------------------
+def init_extended_db() -> None:
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS project_submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_username TEXT NOT NULL,
+                student_name TEXT NOT NULL,
+                roll_no TEXT NOT NULL,
+                project_title TEXT NOT NULL,
+                repo_link TEXT,
+                abstract TEXT,
+                mentor_name TEXT DEFAULT 'Unassigned',
+                project_marks REAL DEFAULT 0.0,
+                progress_report TEXT DEFAULT 'Submitted — awaiting mentor review.',
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS project_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL,
+                sender_name TEXT NOT NULL,
+                sender_role TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS parent_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roll_no TEXT NOT NULL,
+                student_name TEXT NOT NULL,
+                parent_email TEXT,
+                sender_name TEXT NOT NULL,
+                sender_role TEXT NOT NULL,
+                msg_type TEXT NOT NULL,
+                fee_due REAL DEFAULT 0.0,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS admission_queries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                applicant_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                email TEXT,
+                program TEXT NOT NULL,
+                query_text TEXT NOT NULL,
+                status TEXT DEFAULT 'Open',
+                staff_reply TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS campus_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                event_date TEXT NOT NULL,
+                venue TEXT NOT NULL,
+                description TEXT NOT NULL,
+                image_url TEXT,
+                created_by TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rag_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_name TEXT NOT NULL,
+                chunk_text TEXT NOT NULL,
+                uploaded_by TEXT NOT NULL,
+                uploaded_at TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute("SELECT COUNT(*) FROM campus_events")
+        if cur.fetchone()[0] == 0:
+            now_str = _ist_now_str()
+            seed_events = [
+                (
+                    "JECRC Annual Tech & AI Hackathon",
+                    "2026-12-18",
+                    "Main Auditorium & AI Lab, Jaipur",
+                    "24-hour student hackathon on applied ML, campus automation, and full-stack engineering.",
+                    JECRC_CAMPUS_IMAGE_URL,
+                    "Admin",
+                ),
+                (
+                    "BCA & Data Science Industry Conclave",
+                    "2026-12-22",
+                    "Seminar Hall B, JECRC University",
+                    "Session with industry mentors on data science workflows, internships, and technical viva prep.",
+                    JECRC_CAMPUS_IMAGE_URL,
+                    "Faculty",
+                ),
+            ]
+            cur.executemany(
+                """
+                INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [(t, d, v, desc, img, by) for t, d, v, desc, img, by in seed_events],
+            )
+            _ = now_str
+        conn.commit()
+
+
+def _ist_now_str() -> str:
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y %I:%M %p IST")
+
+
 def load_css(path_str: str = "style.css") -> None:
     css_file = Path(path_str)
+    if not css_file.is_absolute():
+        css_file = BASE_DIR / css_file
     if css_file.exists():
         st.markdown(f"<style>{css_file.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
-def _img_src_or_url(local_path: str, fallback_url: str) -> str:
-    p = Path(local_path)
-    if p.exists() and p.is_file():
-        ext = p.suffix.lower().lstrip(".") or "png"
-        if ext == "jpg":
-            ext = "jpeg"
-        b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
-        return f"data:image/{ext};base64,{b64}"
+def _img_src_or_url(local_candidates: list[str], fallback_url: str) -> str:
+    for candidate in local_candidates:
+        p = Path(candidate)
+        if not p.is_absolute():
+            p = BASE_DIR / p
+        if p.exists() and p.is_file():
+            ext = p.suffix.lower().lstrip(".") or "jpeg"
+            if ext == "jpg":
+                ext = "jpeg"
+            b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
+            return f"data:image/{ext};base64,{b64}"
     return fallback_url
 
 
@@ -91,6 +227,18 @@ def predict_performance_fallback(att: float, marks: float, hours: float) -> floa
         + (min(float(hours) * 2.5, 100.0) * 0.15),
         1,
     )
+
+
+def classify_student_risk(att: float, agg: float, readiness: float) -> tuple[str, str]:
+    if att < 75.0 or agg < 55.0 or readiness < 60.0:
+        if att < 75.0:
+            return "At Risk", f"Boost attendance from {att:.1f}% to >=75% first."
+        if agg < 55.0:
+            return "At Risk", f"Raise aggregate from {agg:.1f}% via targeted lab/exam prep."
+        return "At Risk", "Increase weekly study hours and attend extra doubt sessions."
+    if att < 82.0 or agg < 70.0 or readiness < 75.0:
+        return "Watchlist", "Steady progress—push attendance above 82% and revise weekly."
+    return "On Track", "Strong standing—maintain consistency and mentor peers."
 
 
 def compute_attendance_metrics(attended_classes: int, total_classes: int, target_pct: float) -> tuple[float, str, int]:
@@ -140,7 +288,7 @@ def render_top_bar(user: dict) -> None:
     st.markdown(
         f"""
         <div class="top-status-bar">
-            <span><strong>JECRC UNIVERSITY, JAIPUR</strong> — IntelliCampus AI</span>
+            <span>JECRC UNIVERSITY, JAIPUR — IntelliCampus AI</span>
             <span>{user['full_name']} ({user['role']}) • {ist_now}</span>
         </div>
         """,
@@ -178,27 +326,68 @@ def students_to_df(rows: list[tuple]) -> pd.DataFrame:
         "Study Hrs/Wk",
     ]
     if not rows:
-        return pd.DataFrame(columns=cols)
+        return pd.DataFrame(columns=cols + ["Readiness Score", "Risk Tier", "Mentor Tip"])
     df = pd.DataFrame(rows, columns=cols)
-    df["Readiness Score"] = [
-        predict_performance_fallback(r["Attendance %"], r["Aggregate %"], r["Study Hrs/Wk"])
-        for _, r in df.iterrows()
-    ]
+    readiness_list: list[float] = []
+    tier_list: list[str] = []
+    tip_list: list[str] = []
+
+    for _, r in df.iterrows():
+        att_val = float(r["Attendance %"])
+        agg_val = float(r["Aggregate %"])
+        hrs_val = float(r["Study Hrs/Wk"])
+        score = predict_performance_fallback(att_val, agg_val, hrs_val)
+        tier, tip = classify_student_risk(att_val, agg_val, score)
+        readiness_list.append(score)
+        tier_list.append(tier)
+        tip_list.append(tip)
+
+    df["Readiness Score"] = readiness_list
+    df["Risk Tier"] = tier_list
+    df["Mentor Tip"] = tip_list
     return df
 
 
-def render_auth_screen() -> None:
-    logo_src = _img_src_or_url("assets/jecrc_logo.png", JECRC_CREST_URL)
-    campus_src = _img_src_or_url("assets/jecrc_campus.jpg", JECRC_CAMPUS_IMAGE_URL)
+def render_student_table_with_bars(df: pd.DataFrame) -> None:
+    st.dataframe(
+        df,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Attendance %": st.column_config.ProgressColumn(
+                "Attendance %", min_value=0, max_value=100, format="%.1f%%"
+            ),
+            "Aggregate %": st.column_config.ProgressColumn(
+                "Aggregate %", min_value=0, max_value=100, format="%.1f%%"
+            ),
+            "Readiness Score": st.column_config.ProgressColumn(
+                "AI Readiness", min_value=0, max_value=100, format="%.1f / 100"
+            ),
+        },
+    )
 
-    left_col, _, right_col = st.columns([1.35, 0.12, 1.0])
+
+# ---------------------------------------------------------------------------
+# Auth Screen (with Admission Query + Events & Gallery Box)
+# ---------------------------------------------------------------------------
+def render_auth_screen() -> None:
+    logo_src = _img_src_or_url(
+        ["assets/jecrc_logo.jpg", "assets/jecrc logo.jpg", "assets/jecrc_logo.png"],
+        JECRC_CREST_URL,
+    )
+    campus_src = _img_src_or_url(
+        ["assets/jecrc_campus.jpg", "assets/jecrc_campus.png"],
+        JECRC_CAMPUS_IMAGE_URL,
+    )
+
+    left_col, _, right_col = st.columns([1.3, 0.1, 1.05])
 
     with left_col:
         st.markdown(
             f"""
             <div class="jecrc-header-row">
                 <div class="jecrc-shield-box">
-                    <img src="{logo_src}" alt="JECRC University" />
+                    <img src="{logo_src}" alt="JECRC University Logo" />
                 </div>
                 <div>
                     <h1 class="jecrc-uni-title">JECRC University</h1>
@@ -207,17 +396,14 @@ def render_auth_screen() -> None:
             </div>
             <img src="{campus_src}" class="jecrc-campus-img" alt="JECRC University Campus" />
             <div class="jecrc-info-card">
-                <div class="jecrc-info-addr">
-                    JECRC University Campus: {CAMPUS_ADDRESS}
-                </div>
+                <div class="jecrc-info-addr">JECRC University Campus: {CAMPUS_ADDRESS}</div>
                 <div class="jecrc-info-motto">
                     Private University Estd. Under 2 (f) and 12(B) of UGC Act 1956 • Founded: 2012, Jaipur • Motto: Build Your World
                 </div>
                 <div class="jecrc-meta-line">
-                    <span><strong>Phone:</strong> 091166 42285</span>
-                    <span><strong>Hours:</strong> Opens at 8:00 AM</span>
-                    <span><strong>School type:</strong> Private university</span>
-                    <span><strong>Colors:</strong> White, Red</span>
+                    <span>Phone: 091166 42285</span>
+                    <span>Hours: Opens at 8:00 AM</span>
+                    <span>Colors: White, Red, Navy &amp; Gold</span>
                 </div>
             </div>
             <div class="jecrc-social-row">
@@ -233,14 +419,13 @@ def render_auth_screen() -> None:
 
     with right_col:
         st.markdown("<br>", unsafe_allow_html=True)
-        tab_login, tab_reg = st.tabs(["Login", "Register"])
+        tab_login, tab_reg, tab_adm = st.tabs(["Login", "Register", "Admission Query"])
 
         with tab_login:
             with st.form("login_form"):
                 username = st.text_input("Username")
                 password = st.text_input("Password", type="password")
-                submitted = st.form_submit_button("Login")
-                if submitted:
+                if st.form_submit_button("Login"):
                     auth_user = verify_user(username, hash_password(password))
                     if auth_user:
                         st.session_state["user"] = auth_user
@@ -260,8 +445,7 @@ def render_auth_screen() -> None:
                 reg_role = st.selectbox("Role", ["Student", "Faculty"])
                 reg_roll = st.text_input("University Roll No (Required for Student)")
                 reg_pw = st.text_input("Password", type="password")
-                reg_btn = st.form_submit_button("Register")
-                if reg_btn:
+                if st.form_submit_button("Register"):
                     if not full_name.strip() or not reg_user.strip() or not reg_pw:
                         st.warning("Full Name, Username, and Password are required.")
                     else:
@@ -271,24 +455,61 @@ def render_auth_screen() -> None:
                         else:
                             st.error(msg)
 
+        with tab_adm:
+            with st.form("public_admission_query", clear_on_submit=True):
+                st.markdown("**Want to Take Admission at JECRC University?**")
+                a_name = st.text_input("Applicant Full Name")
+                a_phone = st.text_input("Mobile Number")
+                a_email = st.text_input("Email Address")
+                a_prog = st.selectbox(
+                    "Preferred Program",
+                    ["BCA (AI & Data Science)", "B.Tech (CSE / AI)", "MCA", "B.Sc / BBA / Other"],
+                )
+                a_q = st.text_area("Your Admission Query / Scholarship or Eligibility Question")
+                if st.form_submit_button("Submit Admission Query"):
+                    if a_name.strip() and a_phone.strip() and a_q.strip():
+                        with sqlite3.connect(EXT_DB_PATH) as conn:
+                            conn.execute(
+                                """
+                                INSERT INTO admission_queries (applicant_name, phone, email, program, query_text, created_at)
+                                VALUES (?, ?, ?, ?, ?, ?)
+                                """,
+                                (a_name.strip(), a_phone.strip(), a_email.strip(), a_prog, a_q.strip(), _ist_now_str()),
+                            )
+                            conn.commit()
+                        st.success("Admission query submitted! Our admissions team will reach out shortly.")
+                    else:
+                        st.warning("Please enter your Name, Mobile Number, and Query.")
 
+    st.divider()
+    render_events_and_gallery(can_manage=False, actor_name="Guest")
+
+
+# ---------------------------------------------------------------------------
+# Analytics & Risk Mentor
+# ---------------------------------------------------------------------------
 def render_analytics_overview(df: pd.DataFrame) -> None:
     total_students = len(df)
     avg_s1 = round(float(df["I Sem %"].mean()), 2) if total_students else 0.0
-    avg_et = round(float(df["End Term %"].mean()), 2) if total_students else 0.0
     avg_att = round(float(df["Attendance %"].mean()), 2) if total_students else 0.0
+    at_risk_count = int((df["Risk Tier"] == "At Risk").sum()) if total_students else 0
 
     render_kpi_cards(
         [
             ("Total Students", str(total_students)),
             ("Avg I Sem Marks", f"{avg_s1}%"),
-            ("Avg End Term Marks", f"{avg_et}%"),
             ("Avg Attendance", f"{avg_att}%"),
+            ("At-Risk Alerts", str(at_risk_count)),
         ]
     )
 
-    search_q = st.text_input("Search by Name, Roll No, or Department", placeholder="e.g., 24BCAN0260 or AI & DS")
+    f_col1, f_col2 = st.columns([2, 1])
+    search_q = f_col1.text_input("Search by Name, Roll No, or Department", placeholder="e.g., 24BCAN0260 or AI & DS")
+    risk_filter = f_col2.selectbox("Risk Tier Filter", ["All", "At Risk", "Watchlist", "On Track"])
+
     filtered = df.copy()
+    if risk_filter != "All":
+        filtered = filtered[filtered["Risk Tier"] == risk_filter]
     if search_q.strip():
         q = search_q.strip().lower()
         filtered = filtered[
@@ -297,11 +518,16 @@ def render_analytics_overview(df: pd.DataFrame) -> None:
             | filtered["Department"].astype(str).str.lower().str.contains(q, na=False)
         ]
 
-    st.dataframe(filtered, use_container_width=True, hide_index=True)
+    render_student_table_with_bars(filtered)
 
     if not filtered.empty:
-        chart_df = filtered.set_index("Roll No")[["I Sem %", "II Sem %", "End Term %", "Readiness Score"]]
-        st.bar_chart(chart_df)
+        c1, c2 = st.columns(2)
+        with c1:
+            st.caption("Semester & AI Readiness Comparison")
+            st.bar_chart(filtered.set_index("Roll No")[["I Sem %", "II Sem %", "End Term %", "Readiness Score"]])
+        with c2:
+            st.caption("Cohort Risk Tier Breakdown")
+            st.bar_chart(filtered["Risk Tier"].value_counts().rename_axis("Risk Tier").to_frame("Students"))
 
     st.download_button(
         "Export Cohort Records (CSV)",
@@ -311,12 +537,528 @@ def render_analytics_overview(df: pd.DataFrame) -> None:
     )
 
 
+def render_risk_mentor(df: pd.DataFrame, default_roll: str | None = None) -> None:
+    st.subheader("AI Academic Risk & What-If Mentor")
+    base_att, base_agg, base_hrs = 72.0, 68.0, 10.0
+
+    if not df.empty:
+        roll_labels = [f"{r['Roll No']} — {r['Name']} ({r['Risk Tier']})" for _, r in df.iterrows()]
+        default_idx = 0
+        if default_roll:
+            for idx, r in df.iterrows():
+                if str(r["Roll No"]).strip().lower() == default_roll.strip().lower():
+                    default_idx = int(idx)
+                    break
+
+        selected_label = st.selectbox("Load Student Baseline", roll_labels, index=default_idx)
+        chosen_row = df.iloc[roll_labels.index(selected_label)]
+        base_att = float(chosen_row["Attendance %"])
+        base_agg = float(chosen_row["Aggregate %"])
+        base_hrs = float(chosen_row["Study Hrs/Wk"])
+
+        st.markdown(
+            f"""
+            <div class="ic-card">
+                <span class="gold-text">Baseline ({chosen_row['Roll No']}):</span>
+                Risk Tier <span class="gold-text">{chosen_row['Risk Tier']}</span> •
+                Readiness <span class="gold-text">{chosen_row['Readiness Score']}/100</span><br>
+                <span>{chosen_row['Mentor Tip']}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    s1, s2, s3 = st.columns(3)
+    sim_att = s1.slider("Simulated Attendance %", 0.0, 100.0, float(base_att), 0.5)
+    sim_agg = s2.slider("Simulated Aggregate Marks %", 0.0, 100.0, float(base_agg), 0.5)
+    sim_hrs = s3.slider("Simulated Study Hrs / Week", 0.0, 50.0, float(base_hrs), 0.5)
+
+    sim_score = predict_performance_fallback(sim_att, sim_agg, sim_hrs)
+    sim_tier, sim_tip = classify_student_risk(sim_att, sim_agg, sim_score)
+    base_score = predict_performance_fallback(base_att, base_agg, base_hrs)
+    delta_score = round(sim_score - base_score, 1)
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Simulated AI Readiness", f"{sim_score}/100", f"{delta_score:+.1f} vs baseline")
+    m2.metric("Simulated Risk Tier", sim_tier)
+    m3.metric("Attendance Threshold", "Safe (>=75%)" if sim_att >= 75 else "Below 75%")
+
+    if sim_tier == "On Track":
+        st.success(f"{sim_tier}: {sim_tip}")
+    elif sim_tier == "Watchlist":
+        st.warning(f"{sim_tier}: {sim_tip}")
+    else:
+        st.error(f"{sim_tier}: {sim_tip}")
+
+
+# ---------------------------------------------------------------------------
+# Submitted Project + Mentor Chat + Marks & Progress Report Updates
+# ---------------------------------------------------------------------------
+def render_projects_and_mentor_chat(user: dict, can_manage: bool) -> None:
+    st.subheader("Submitted Projects, Mentor Evaluation & Live Chat")
+
+    if user["role"] == "Student":
+        with st.form("submit_project_form", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            p_title = c1.text_input("Project Title")
+            p_repo = c2.text_input("GitHub / Demo / Report Link")
+            p_roll = st.text_input("Roll Number", value=user.get("roll_no") or "24BCAN0260")
+            p_abs = st.text_area("Project Abstract & Current Progress")
+            if st.form_submit_button("Submit Project"):
+                if p_title.strip():
+                    with sqlite3.connect(EXT_DB_PATH) as conn:
+                        conn.execute(
+                            """
+                            INSERT INTO project_submissions
+                            (student_username, student_name, roll_no, project_title, repo_link, abstract, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                user["username"],
+                                user["full_name"],
+                                p_roll.strip(),
+                                p_title.strip(),
+                                p_repo.strip(),
+                                p_abs.strip(),
+                                _ist_now_str(),
+                            ),
+                        )
+                        conn.commit()
+                    st.success("Project submitted for mentor review!")
+                    st.rerun()
+                else:
+                    st.warning("Project Title is required.")
+
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        proj_rows = conn.execute(
+            """
+            SELECT id, student_username, student_name, roll_no, project_title, repo_link,
+                   abstract, mentor_name, project_marks, progress_report, updated_at
+            FROM project_submissions ORDER BY id DESC
+            """
+        ).fetchall()
+
+    if not proj_rows:
+        st.info("No projects submitted yet.")
+        return
+
+    proj_df = pd.DataFrame(
+        proj_rows,
+        columns=[
+            "ID",
+            "Username",
+            "Student",
+            "Roll No",
+            "Project Title",
+            "Link",
+            "Abstract",
+            "Mentor",
+            "Marks",
+            "Progress Report",
+            "Updated At",
+        ],
+    )
+    st.dataframe(proj_df, use_container_width=True, hide_index=True)
+
+    if can_manage:
+        st.markdown("### Mentor: Update Project Marks & Progress Report")
+        p_map = {f"#{r[0]} — {r[4]} ({r[2]} / {r[3]})": r for r in proj_rows}
+        chosen_p_key = st.selectbox("Select Submitted Project to Grade", list(p_map.keys()), key="grade_proj_sel")
+        p_rec = p_map[chosen_p_key]
+
+        with st.form("mentor_grade_form"):
+            gm1, gm2 = st.columns(2)
+            new_marks = gm1.number_input("Project Marks (/ 100)", 0.0, 100.0, float(p_rec[8] or 0.0), 1.0)
+            mentor_nm = gm2.text_input("Mentor Name", value=p_rec[7] if p_rec[7] != "Unassigned" else user["full_name"])
+            new_rep = st.text_area("Progress Report & Feedback", value=str(p_rec[9] or ""))
+            if st.form_submit_button("Save Marks & Progress Report"):
+                with sqlite3.connect(EXT_DB_PATH) as conn:
+                    conn.execute(
+                        """
+                        UPDATE project_submissions
+                        SET project_marks = ?, mentor_name = ?, progress_report = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (new_marks, mentor_nm.strip(), new_rep.strip(), _ist_now_str(), int(p_rec[0])),
+                    )
+                    conn.commit()
+                st.success("Project marks and progress report updated!")
+                st.rerun()
+
+    st.markdown("### Mentor ↔ Student Project Chat")
+    chat_map = {f"#{r[0]} — {r[4]} ({r[2]})": int(r[0]) for r in proj_rows}
+    selected_chat_label = st.selectbox("Open Project Thread", list(chat_map.keys()), key="chat_proj_sel")
+    active_pid = chat_map[selected_chat_label]
+
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        msgs = conn.execute(
+            "SELECT sender_name, sender_role, message, created_at FROM project_messages WHERE project_id = ? ORDER BY id ASC",
+            (active_pid,),
+        ).fetchall()
+
+    for s_name, s_role, s_msg, s_time in msgs:
+        st.markdown(
+            f"""
+            <div class="ic-card">
+                <span class="gold-text">{s_name} ({s_role})</span> • <small>{s_time}</small><br>
+                <span>{s_msg}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with st.form("send_proj_msg_form", clear_on_submit=True):
+        chat_txt = st.text_input("Write a message to mentor / student")
+        if st.form_submit_button("Send Project Message"):
+            if chat_txt.strip():
+                with sqlite3.connect(EXT_DB_PATH) as conn:
+                    conn.execute(
+                        """
+                        INSERT INTO project_messages (project_id, sender_name, sender_role, message, created_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (active_pid, user["full_name"], user["role"], chat_txt.strip(), _ist_now_str()),
+                    )
+                    conn.commit()
+                st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# Parent Connect: Chat + Marksheet, Progress Report & Fee Dues Dispatch
+# ---------------------------------------------------------------------------
+def render_parent_connect(user: dict, can_manage: bool) -> None:
+    st.subheader("Parent Connect — Chat, Marksheet, Progress Report & Fee Dues")
+    students_list = get_students()
+
+    default_roll = user.get("roll_no") or (students_list[0][2] if students_list else "24BCAN0260")
+    roll_choices = [s[2] for s in students_list] if students_list else [default_roll]
+    if default_roll not in roll_choices:
+        roll_choices.insert(0, default_roll)
+
+    selected_roll = st.selectbox("Student Roll Number", roll_choices, key="parent_roll_sel")
+    s_rec = get_student_by_roll(selected_roll)
+    s_name = s_rec[1] if s_rec else selected_roll
+    s_email = (s_rec[4] if s_rec and s_rec[4] else "")
+
+    if can_manage:
+        with st.form("parent_dispatch_form", clear_on_submit=True):
+            st.markdown(f"**Send Update to Parent of {s_name} (`{selected_roll}`)**")
+            d1, d2, d3 = st.columns(3)
+            msg_type = d1.selectbox("Update Category", ["General Chat", "Marksheet", "Progress Report", "Fee Dues"])
+            fee_due_val = d2.number_input("Pending Fee Dues (₹)", 0.0, 500000.0, 0.0, 500.0)
+            parent_mail = d3.text_input("Parent / Student Email (Optional SMTP)", value=s_email)
+            also_email = st.checkbox("Also send via Email (SMTP / Demo Log)")
+
+            default_body = ""
+            if s_rec:
+                default_body = (
+                    f"Student: {s_rec[1]} ({s_rec[2]}) | Dept: {s_rec[3]}\n"
+                    f"I Sem: {s_rec[5]}% | II Sem: {s_rec[6]}% | End Term: {s_rec[7]}% | Aggregate: {s_rec[8]}%\n"
+                    f"Attendance: {s_rec[9]}% | Study Hrs/Wk: {s_rec[10]}"
+                )
+
+            body_msg = st.text_area("Message / Report / Fee Notice", value=default_body, height=110)
+
+            if st.form_submit_button("Send Parent Update"):
+                if body_msg.strip():
+                    final_note = body_msg.strip()
+                    if msg_type == "Fee Dues":
+                        final_note = f"Fee Dues: ₹{fee_due_val:,.2f} — {final_note}"
+                    with sqlite3.connect(EXT_DB_PATH) as conn:
+                        conn.execute(
+                            """
+                            INSERT INTO parent_messages
+                            (roll_no, student_name, parent_email, sender_name, sender_role, msg_type, fee_due, message, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                selected_roll,
+                                s_name,
+                                parent_mail.strip(),
+                                user["full_name"],
+                                user["role"],
+                                msg_type,
+                                float(fee_due_val),
+                                final_note,
+                                _ist_now_str(),
+                            ),
+                        )
+                        conn.commit()
+                    if also_email and parent_mail.strip():
+                        ok, mode = send_marks_email(
+                            parent_mail.strip(),
+                            f"JECRC University Parent Update [{msg_type}] — {s_name} ({selected_roll})",
+                            final_note,
+                        )
+                        log_email(parent_mail.strip(), f"[{msg_type}] {selected_roll}", final_note, mode, user["full_name"])
+                    st.success(f"{msg_type} update shared with parent!")
+                    st.rerun()
+                else:
+                    st.warning("Please enter a message.")
+    else:
+        with st.form("parent_reply_form", clear_on_submit=True):
+            reply_txt = st.text_input("Send Message from Parent / Student to Teacher")
+            if st.form_submit_button("Post Message"):
+                if reply_txt.strip():
+                    with sqlite3.connect(EXT_DB_PATH) as conn:
+                        conn.execute(
+                            """
+                            INSERT INTO parent_messages
+                            (roll_no, student_name, parent_email, sender_name, sender_role, msg_type, fee_due, message, created_at)
+                            VALUES (?, ?, ?, ?, ?, 'General Chat', 0.0, ?, ?)
+                            """,
+                            (
+                                selected_roll,
+                                s_name,
+                                s_email,
+                                user["full_name"],
+                                user["role"],
+                                reply_txt.strip(),
+                                _ist_now_str(),
+                            ),
+                        )
+                        conn.commit()
+                    st.rerun()
+
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        p_rows = conn.execute(
+            """
+            SELECT sender_name, sender_role, msg_type, fee_due, message, created_at
+            FROM parent_messages WHERE roll_no = ? ORDER BY id DESC
+            """,
+            (selected_roll,),
+        ).fetchall()
+
+    st.markdown("### Parent Communication & Dues Feed")
+    if not p_rows:
+        st.info("No messages or fee/report updates for this Roll Number yet.")
+    else:
+        for s_nm, s_rl, m_tp, f_due, m_txt, m_tm in p_rows:
+            due_badge = f" • Due: ₹{f_due:,.2f}" if m_tp == "Fee Dues" else ""
+            st.markdown(
+                f"""
+                <div class="ic-card">
+                    <span class="notice-tag">{m_tp}{due_badge}</span><br>
+                    <span class="gold-text">{s_nm} ({s_rl})</span> • <small>{m_tm}</small><br>
+                    <p style="margin:6px 0 0 0; white-space:pre-line;">{m_txt}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+# ---------------------------------------------------------------------------
+# Admission Queries & Events / Gallery Box
+# ---------------------------------------------------------------------------
+def render_admissions_and_events(user: dict, can_manage: bool) -> None:
+    st.subheader("Admissions Desk, Campus Events & Photo Gallery")
+    t1, t2 = st.tabs(["Admission Queries", "Events & Photo Gallery"])
+
+    with t1:
+        if not can_manage:
+            with st.form("auth_adm_query", clear_on_submit=True):
+                q_prog = st.selectbox("Program", ["BCA (AI & Data Science)", "B.Tech (CSE / AI)", "MCA", "Other"])
+                q_phone = st.text_input("Contact Number")
+                q_text = st.text_area("Admission / Program Query")
+                if st.form_submit_button("Submit Query"):
+                    if q_phone.strip() and q_text.strip():
+                        with sqlite3.connect(EXT_DB_PATH) as conn:
+                            conn.execute(
+                                """
+                                INSERT INTO admission_queries (applicant_name, phone, email, program, query_text, created_at)
+                                VALUES (?, ?, ?, ?, ?, ?)
+                                """,
+                                (user["full_name"], q_phone.strip(), "", q_prog, q_text.strip(), _ist_now_str()),
+                            )
+                            conn.commit()
+                        st.success("Query submitted.")
+                        st.rerun()
+
+        with sqlite3.connect(EXT_DB_PATH) as conn:
+            q_rows = conn.execute(
+                """
+                SELECT id, applicant_name, phone, email, program, query_text, status, staff_reply, created_at
+                FROM admission_queries ORDER BY id DESC
+                """
+            ).fetchall()
+
+        if q_rows:
+            st.dataframe(
+                pd.DataFrame(
+                    q_rows,
+                    columns=["ID", "Applicant", "Phone", "Email", "Program", "Query", "Status", "Reply", "Submitted At"],
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+            if can_manage:
+                q_ids = [int(r[0]) for r in q_rows]
+                with st.form("reply_adm_form"):
+                    rc1, rc2 = st.columns(2)
+                    qid = rc1.selectbox("Query ID", q_ids)
+                    q_status = rc2.selectbox("Status", ["Open", "Contacted", "Admitted"])
+                    q_reply = st.text_input("Admissions Counselor Reply")
+                    if st.form_submit_button("Update Query"):
+                        with sqlite3.connect(EXT_DB_PATH) as conn:
+                            conn.execute(
+                                "UPDATE admission_queries SET status = ?, staff_reply = ? WHERE id = ?",
+                                (q_status, q_reply.strip(), qid),
+                            )
+                            conn.commit()
+                        st.success("Query updated.")
+                        st.rerun()
+        else:
+            st.info("No admission queries recorded yet.")
+
+    with t2:
+        render_events_and_gallery(can_manage=can_manage, actor_name=user["full_name"])
+
+
+def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
+    st.markdown("### Campus Events & Gallery Box")
+    if can_manage:
+        with st.form("add_event_form", clear_on_submit=True):
+            ec1, ec2, ec3 = st.columns(3)
+            ev_title = ec1.text_input("Event Title")
+            ev_date = ec2.text_input("Event Date", placeholder="2026-12-28")
+            ev_venue = ec3.text_input("Venue", value="JECRC University, Jaipur")
+            ev_img = st.text_input("Photo URL (Optional)", value=JECRC_CAMPUS_IMAGE_URL)
+            ev_desc = st.text_area("Event Highlights")
+            if st.form_submit_button("Add Event to Gallery"):
+                if ev_title.strip() and ev_date.strip():
+                    with sqlite3.connect(EXT_DB_PATH) as conn:
+                        conn.execute(
+                            """
+                            INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                ev_title.strip(),
+                                ev_date.strip(),
+                                ev_venue.strip(),
+                                ev_desc.strip(),
+                                ev_img.strip() or JECRC_CAMPUS_IMAGE_URL,
+                                actor_name,
+                            ),
+                        )
+                        conn.commit()
+                    st.success("Event added!")
+                    st.rerun()
+
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        ev_rows = conn.execute(
+            "SELECT id, title, event_date, venue, description, image_url, created_by FROM campus_events ORDER BY id DESC"
+        ).fetchall()
+
+    cols = st.columns(2)
+    for idx, (_, e_title, e_date, e_venue, e_desc, e_img, e_by) in enumerate(ev_rows):
+        with cols[idx % 2]:
+            st.markdown(
+                f"""
+                <div class="ic-card">
+                    <img src="{e_img or JECRC_CAMPUS_IMAGE_URL}" style="width:100%; height:170px; object-fit:cover; border-radius:8px; margin-bottom:10px;" alt="{e_title}" />
+                    <div class="gold-text" style="font-size:1.05rem;">{e_title}</div>
+                    <small>{e_date} • {e_venue} • By {e_by}</small>
+                    <p style="margin:6px 0 0 0;">{e_desc}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+# ---------------------------------------------------------------------------
+# RAG Over Real College Documents
+# ---------------------------------------------------------------------------
+def _extract_uploaded_text(uploaded) -> str:
+    name = uploaded.name.lower()
+    raw_bytes = uploaded.getvalue()
+    if name.endswith(".pdf"):
+        try:
+            from pypdf import PdfReader  # type: ignore
+
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            return "\n".join((page.extract_text() or "") for page in reader.pages)
+        except Exception:
+            return raw_bytes.decode("utf-8", errors="ignore")
+    return raw_bytes.decode("utf-8", errors="ignore")
+
+
+def _chunk_text(text: str, chunk_size: int = 500, overlap: int = 80) -> list[str]:
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return []
+    chunks: list[str] = []
+    start = 0
+    while start < len(cleaned):
+        end = min(len(cleaned), start + chunk_size)
+        chunks.append(cleaned[start:end])
+        if end == len(cleaned):
+            break
+        start = max(0, end - overlap)
+    return chunks
+
+
+def render_college_rag(user: dict) -> None:
+    st.subheader("RAG Over Real College Documents")
+    st.caption("Upload college notices, syllabi, rules, or circulars (.txt, .md, .csv, .pdf) and query them with grounded excerpts.")
+
+    rag_file = st.file_uploader("Upload College Document", type=["txt", "md", "csv", "pdf"], key="rag_uploader")
+    if rag_file is not None and st.button("Index Document into Knowledge Base"):
+        extracted = _extract_uploaded_text(rag_file)
+        chunks = _chunk_text(extracted)
+        if not chunks:
+            st.warning("No readable text found in the uploaded file.")
+        else:
+            with sqlite3.connect(EXT_DB_PATH) as conn:
+                conn.executemany(
+                    "INSERT INTO rag_documents (doc_name, chunk_text, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?)",
+                    [(rag_file.name, ch, user["full_name"], _ist_now_str()) for ch in chunks],
+                )
+                conn.commit()
+            st.success(f"Indexed {len(chunks)} chunk(s) from `{rag_file.name}`.")
+            st.rerun()
+
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        doc_rows = conn.execute("SELECT id, doc_name, chunk_text, uploaded_by, uploaded_at FROM rag_documents ORDER BY id DESC").fetchall()
+
+    st.info(f"Indexed Chunks in Store: **{len(doc_rows)}**")
+
+    question = st.text_input("Ask a question about your uploaded college documents", placeholder="e.g., What is the minimum attendance or exam rule?")
+    if question.strip() and doc_rows:
+        q_tokens = {w.lower() for w in re.findall(r"[a-zA-Z0-9]{3,}", question)}
+        scored: list[tuple[int, str, str]] = []
+        for _, d_name, c_txt, _, _ in doc_rows:
+            c_tokens = {w.lower() for w in re.findall(r"[a-zA-Z0-9]{3,}", c_txt)}
+            overlap_score = len(q_tokens & c_tokens)
+            if overlap_score > 0:
+                scored.append((overlap_score, d_name, c_txt))
+        scored.sort(key=lambda x: x[0], reverse=True)
+
+        st.markdown("### Retrieved Grounded Passages")
+        if not scored:
+            st.warning("No closely matching keywords found in indexed documents. Try broader terms.")
+        else:
+            for sc, d_name, c_txt in scored[:3]:
+                st.markdown(
+                    f"""
+                    <div class="ic-card">
+                        <span class="gold-text">Source: {d_name}</span> • <small>Relevance score: {sc}</small><br>
+                        <p style="margin:6px 0 0 0;">{c_txt}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+
+# ---------------------------------------------------------------------------
+# Existing Core Tabs (Marks/CRUD/CSV, Student Portal, Timetable/Assignments, Notices/Admin)
+# ---------------------------------------------------------------------------
 def render_marks_and_csv_tab(can_manage: bool) -> None:
     st.subheader("Student Marks CRUD & Bulk CSV Ingestion")
     df = students_to_df(get_students())
 
     if not can_manage:
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        render_student_table_with_bars(df)
         return
 
     t_add, t_edit, t_csv = st.tabs(["Add Student Record", "Update / Delete Record", "Bulk CSV Import"])
@@ -428,10 +1170,7 @@ def render_attendance_calculator() -> None:
         attended = st.number_input("Classes Attended", 0, 500, 42, 1)
         total = st.number_input("Total Classes Conducted", 1, 500, 50, 1)
         target_choice = st.selectbox("Target Attendance (%)", ["75%", "80%", "85%", "Custom"])
-        if target_choice == "Custom":
-            target_pct = st.slider("Custom Target (%)", 50.0, 100.0, 75.0, 1.0)
-        else:
-            target_pct = float(target_choice.replace("%", ""))
+        target_pct = st.slider("Custom Target (%)", 50.0, 100.0, 75.0, 1.0) if target_choice == "Custom" else float(target_choice.replace("%", ""))
 
     with c2:
         daily_study = st.slider("Daily Self-Study Target (Hours)", 0.5, 10.0, 2.5, 0.5)
@@ -453,12 +1192,13 @@ def render_student_portal(user: dict) -> None:
     if rec:
         _, s_name, s_roll, s_dept, s_email, s1, s2, et, agg, att, hrs = rec
         readiness = predict_performance_fallback(att, agg, hrs)
+        tier, tip = classify_student_risk(att, agg, readiness)
         render_kpi_cards(
             [
                 ("Aggregate %", f"{agg}%"),
                 ("Attendance %", f"{att}%"),
-                ("Weekly Study", f"{hrs} hrs"),
                 ("AI Readiness", f"{readiness}/100"),
+                ("Risk Tier", tier),
             ]
         )
 
@@ -481,7 +1221,9 @@ def render_student_portal(user: dict) -> None:
 
         st.markdown('<div class="ic-card">', unsafe_allow_html=True)
         st.markdown(
-            f"**Student:** {s_name} | **Roll No:** `{s_roll}` | **Department:** {s_dept} | **Email:** {s_email or 'N/A'}"
+            f"<span class='gold-text'>Student:</span> {s_name} | <span class='gold-text'>Roll No:</span> `{s_roll}` | "
+            f"<span class='gold-text'>Dept:</span> {s_dept} | <span class='gold-text'>Email:</span> {s_email or 'N/A'}<br>"
+            f"<small><span class='gold-text'>Mentor Tip:</span> {tip}</small>"
         )
         st.dataframe(res_df, use_container_width=True, hide_index=True)
 
@@ -499,6 +1241,8 @@ def render_student_portal(user: dict) -> None:
         st.warning("No student record found for this Roll Number yet.")
 
     render_attendance_calculator()
+    st.divider()
+    render_risk_mentor(students_to_df(get_students()), default_roll=roll_input)
 
 
 def render_timetable_and_assignments(user: dict, can_manage: bool) -> None:
@@ -512,11 +1256,14 @@ def render_timetable_and_assignments(user: dict, can_manage: bool) -> None:
 
         slots = get_timetable_slots(dept_filter, day_filter)
         if slots:
-            tt_df = pd.DataFrame(
-                slots,
-                columns=["ID", "Department", "Day", "Time Slot", "Subject", "Faculty", "Room", "Created By", "Created At"],
+            st.dataframe(
+                pd.DataFrame(
+                    slots,
+                    columns=["ID", "Department", "Day", "Time Slot", "Subject", "Faculty", "Room", "Created By", "Created At"],
+                ),
+                use_container_width=True,
+                hide_index=True,
             )
-            st.dataframe(tt_df, use_container_width=True, hide_index=True)
         else:
             st.info("No timetable entries match the current filter.")
 
@@ -549,11 +1296,14 @@ def render_timetable_and_assignments(user: dict, can_manage: bool) -> None:
     with t2:
         assignments = get_assignments()
         if assignments:
-            a_df = pd.DataFrame(
-                assignments,
-                columns=["ID", "Title", "Subject", "Department", "Due Date", "Description", "Posted By", "Created At"],
+            st.dataframe(
+                pd.DataFrame(
+                    assignments,
+                    columns=["ID", "Title", "Subject", "Department", "Due Date", "Description", "Posted By", "Created At"],
+                ),
+                use_container_width=True,
+                hide_index=True,
             )
-            st.dataframe(a_df, use_container_width=True, hide_index=True)
         else:
             st.info("No assignments published yet.")
 
@@ -600,11 +1350,14 @@ def render_timetable_and_assignments(user: dict, can_manage: bool) -> None:
             subs = get_assignment_submissions()
             if subs:
                 st.markdown("**Student Submissions Log**")
-                s_df = pd.DataFrame(
-                    subs,
-                    columns=["ID", "Assignment ID", "Username", "Student Name", "Roll No", "Link / Note", "Status", "Submitted At"],
+                st.dataframe(
+                    pd.DataFrame(
+                        subs,
+                        columns=["ID", "Assignment ID", "Username", "Student Name", "Roll No", "Link / Note", "Status", "Submitted At"],
+                    ),
+                    use_container_width=True,
+                    hide_index=True,
                 )
-                st.dataframe(s_df, use_container_width=True, hide_index=True)
 
 
 def render_notices_and_admin_tools(user: dict) -> None:
@@ -621,7 +1374,7 @@ def render_notices_and_admin_tools(user: dict) -> None:
             f"""
             <div class="ic-card">
                 <span class="notice-tag">{cat}</span>
-                <h4 style="margin:4px 0;">{title}</h4>
+                <div class="gold-text" style="font-size:1.05rem; margin:4px 0;">{title}</div>
                 <p style="margin:4px 0;">{msg}</p>
                 <small>Posted by {posted_by} • {created_at}</small>
             </div>
@@ -651,8 +1404,11 @@ def render_notices_and_admin_tools(user: dict) -> None:
 
         users = get_all_users()
         if users:
-            u_df = pd.DataFrame(users, columns=["ID", "Full Name", "Username", "Role", "Roll No"])
-            st.dataframe(u_df, use_container_width=True, hide_index=True)
+            st.dataframe(
+                pd.DataFrame(users, columns=["ID", "Full Name", "Username", "Role", "Roll No"]),
+                use_container_width=True,
+                hide_index=True,
+            )
 
             with st.form("role_mgmt_form"):
                 rc1, rc2, rc3 = st.columns(3)
@@ -724,6 +1480,7 @@ def render_password_panel(user: dict) -> None:
 
 def main() -> None:
     create_table()
+    init_extended_db()
     load_css("style.css")
 
     if "user" not in st.session_state:
@@ -736,6 +1493,7 @@ def main() -> None:
 
     role = user["role"]
     can_manage = role in {"Admin", "Faculty"}
+    cohort_df = students_to_df(get_students())
 
     with st.sidebar:
         st.markdown(f"### {user['full_name']}")
@@ -743,12 +1501,32 @@ def main() -> None:
         if role in {"Admin", "Faculty"}:
             nav = st.radio(
                 "Navigation",
-                ["Analytics & Roster", "Marks & CSV Hub", "Timetable & Assignments", "Notices & Admin", "Account Settings"],
+                [
+                    "Analytics & Roster",
+                    "AI Risk & What-If Mentor",
+                    "Projects & Mentor Chat",
+                    "Parent Connect & Dues",
+                    "College Docs RAG",
+                    "Admissions & Events",
+                    "Marks & CSV Hub",
+                    "Timetable & Assignments",
+                    "Notices & Admin",
+                    "Account Settings",
+                ],
             )
         else:
             nav = st.radio(
                 "Navigation",
-                ["My Result & Calculator", "Timetable & Assignments", "Notices", "Account Settings"],
+                [
+                    "My Result & Calculator",
+                    "Projects & Mentor Chat",
+                    "Parent Connect & Dues",
+                    "College Docs RAG",
+                    "Admissions & Events",
+                    "Timetable & Assignments",
+                    "Notices",
+                    "Account Settings",
+                ],
             )
 
         st.divider()
@@ -759,7 +1537,17 @@ def main() -> None:
     render_top_bar(user)
 
     if nav == "Analytics & Roster":
-        render_analytics_overview(students_to_df(get_students()))
+        render_analytics_overview(cohort_df)
+    elif nav == "AI Risk & What-If Mentor":
+        render_risk_mentor(cohort_df)
+    elif nav == "Projects & Mentor Chat":
+        render_projects_and_mentor_chat(user, can_manage)
+    elif nav == "Parent Connect & Dues":
+        render_parent_connect(user, can_manage)
+    elif nav == "College Docs RAG":
+        render_college_rag(user)
+    elif nav == "Admissions & Events":
+        render_admissions_and_events(user, can_manage)
     elif nav == "Marks & CSV Hub":
         render_marks_and_csv_tab(can_manage)
     elif nav == "My Result & Calculator":
@@ -775,7 +1563,7 @@ def main() -> None:
         f"""
         <div class="ic-footer">
             <span>{CAMPUS_CONTACT}</span>
-            <span>IntelliCampus AI • SQLite3 + Streamlit</span>
+            <span>IntelliCampus AI • White + Navy/Gold UI</span>
         </div>
         """,
         unsafe_allow_html=True,

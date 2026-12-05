@@ -1,90 +1,129 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-    --bg-canvas: #0e1117;
-    --bg-surface: #161a22;
-    --border-line: rgba(255, 255, 255, 0.12);
-    --crimson-btn: #b5372a;
-    --crimson-hover: #c93f31;
-    --text-main: #f1f5f9;
-    --text-sub: #94a3b8;
+    --bg-white: #ffffff;
+    --bg-soft: #f8fafc;
+    --navy-dark: #0b1d3a;
+    --navy-mid: #13294b;
+    --gold: #f3b859;
+    --gold-deep: #d99b26;
+    --crimson: #b5372a;
+    --crimson-hover: #962b20;
+    --border-navy: #1e3a5f;
+    --border-light: #e2e8f0;
+    --text-dark: #0f172a;
+    --text-muted: #475569;
 }
 
 html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
-    color: var(--text-main);
 }
 
 .stApp {
-    background-color: var(--bg-canvas);
+    background-color: var(--bg-white) !important;
+    color: var(--text-dark) !important;
+}
+
+section[data-testid="stSidebar"] {
+    background-color: var(--navy-dark) !important;
+    border-right: 2px solid var(--gold);
+}
+
+section[data-testid="stSidebar"] * {
+    color: #ffffff !important;
+}
+
+section[data-testid="stSidebar"] .stRadio label span {
+    color: #f8fafc !important;
+}
+
+.top-status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: var(--navy-dark);
+    color: var(--gold);
+    border: 1px solid var(--gold-deep);
+    border-radius: 10px;
+    padding: 10px 18px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .jecrc-header-row {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 16px;
     margin-bottom: 14px;
     flex-wrap: wrap;
 }
 
 .jecrc-shield-box {
     background: #ffffff;
-    border-radius: 0 0 28px 28px;
-    padding: 10px 16px 14px 16px;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    border: 2px solid var(--navy-dark);
+    border-radius: 12px;
+    padding: 8px 14px;
+    box-shadow: 0 6px 16px rgba(11, 29, 58, 0.14);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    max-width: 100%;
 }
 
 .jecrc-shield-box img {
-    height: 76px;
+    height: 62px;
+    max-width: 340px;
     width: auto;
     object-fit: contain;
 }
 
 .jecrc-uni-title {
-    font-size: 1.45rem;
-    font-weight: 700;
-    color: #ffffff;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--navy-dark) !important;
     margin: 0;
     line-height: 1.2;
 }
 
 .jecrc-uni-sub {
-    font-size: 0.85rem;
-    color: var(--text-sub);
-    margin: 3px 0 0 0;
+    font-size: 0.88rem;
+    color: var(--gold-deep) !important;
+    font-weight: 600;
+    margin: 4px 0 0 0;
 }
 
 .jecrc-campus-img {
     width: 100%;
-    max-height: 310px;
+    max-height: 290px;
     object-fit: cover;
     border-radius: 12px;
-    border: 1px solid var(--border-line);
+    border: 2px solid var(--navy-dark);
     margin-bottom: 12px;
 }
 
 .jecrc-info-card {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-line);
+    background: var(--navy-dark);
+    color: #ffffff;
+    border: 1px solid var(--gold-deep);
     border-radius: 12px;
     padding: 14px 16px;
     margin-bottom: 12px;
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     line-height: 1.5;
 }
 
 .jecrc-info-addr {
     font-weight: 700;
-    color: #ffffff;
+    color: var(--gold);
     margin-bottom: 4px;
 }
 
 .jecrc-info-motto {
-    color: var(--text-sub);
-    font-size: 0.78rem;
+    color: #e2e8f0;
+    font-size: 0.8rem;
     margin-bottom: 8px;
 }
 
@@ -92,8 +131,8 @@ html, body, [class*="css"] {
     display: flex;
     flex-wrap: wrap;
     gap: 16px;
-    color: #cbd5e1;
-    font-size: 0.78rem;
+    color: var(--gold);
+    font-size: 0.8rem;
 }
 
 .jecrc-social-row {
@@ -104,39 +143,143 @@ html, body, [class*="css"] {
 }
 
 .jecrc-social-pill {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-line);
-    color: #e2e8f0;
+    background: var(--navy-dark);
+    border: 1px solid var(--gold-deep);
+    color: var(--gold) !important;
     text-decoration: none;
-    padding: 5px 12px;
+    padding: 6px 12px;
     border-radius: 8px;
     font-size: 0.78rem;
-    font-weight: 500;
-    transition: border-color 0.2s ease, background 0.2s ease;
+    font-weight: 600;
 }
 
 .jecrc-social-pill:hover {
-    border-color: rgba(255, 255, 255, 0.35);
-    background: #1f2530;
+    background: var(--navy-mid);
+    color: #ffffff !important;
+}
+
+.kpi-box {
+    background: var(--navy-dark);
+    border: 1.5px solid var(--gold);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    box-shadow: 0 6px 16px rgba(11, 29, 58, 0.12);
+}
+
+.kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #e2e8f0;
+    margin-bottom: 6px;
+}
+
+.kpi-value {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--gold);
+    line-height: 1.15;
+}
+
+.ic-card {
+    background: var(--navy-dark);
+    color: #ffffff;
+    border: 1px solid var(--gold-deep);
+    border-radius: 12px;
+    padding: 15px 18px;
+    margin-bottom: 12px;
+}
+
+.ic-card .gold-text {
+    color: var(--gold);
+    font-weight: 700;
+}
+
+.notice-tag {
+    display: inline-block;
+    background: var(--gold);
+    color: var(--navy-dark);
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+}
+
+/* Dark Navy Tables with Golden Text */
+div[data-testid="stDataFrame"] {
+    background: var(--navy-dark) !important;
+    border: 2px solid var(--gold-deep) !important;
+    border-radius: 12px !important;
+    padding: 4px !important;
+}
+
+div[data-testid="stDataFrame"] [role="columnheader"],
+div[data-testid="stDataFrame"] th {
+    background-color: var(--navy-mid) !important;
+    color: var(--gold) !important;
+    font-weight: 700 !important;
+    border-bottom: 1px solid var(--gold-deep) !important;
+}
+
+div[data-testid="stDataFrame"] [role="gridcell"],
+div[data-testid="stDataFrame"] td {
+    background-color: var(--navy-dark) !important;
+    color: var(--gold) !important;
+}
+
+.ic-footer {
+    margin-top: 24px;
+    padding: 12px 18px;
+    border-radius: 10px;
+    background: var(--navy-dark);
+    color: var(--gold);
+    border: 1px solid var(--gold-deep);
+    font-size: 0.82rem;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 div[data-testid="stTabs"] button[aria-selected="true"] {
-    color: #ffffff !important;
-    border-bottom: 2px solid var(--crimson-btn) !important;
+    color: var(--navy-dark) !important;
+    font-weight: 700 !important;
+    border-bottom: 3px solid var(--gold-deep) !important;
 }
 
 div.stButton > button,
 div[data-testid="stFormSubmitButton"] > button {
-    background-color: var(--crimson-btn) !important;
-    color: #ffffff !important;
-    border: none !important;
+    background-color: var(--navy-dark) !important;
+    color: var(--gold) !important;
+    border: 1px solid var(--gold-deep) !important;
     border-radius: 8px !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     width: 100%;
     padding: 0.55rem 1rem !important;
 }
 
 div.stButton > button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover {
-    background-color: var(--crimson-hover) !important;
+    background-color: var(--crimson) !important;
+    color: #ffffff !important;
+    border-color: var(--crimson) !important;
+}
+
+@media print {
+    section[data-testid="stSidebar"],
+    .stButton,
+    .stDownloadButton,
+    div[data-testid="stToolbar"],
+    .top-status-bar {
+        display: none !important;
+    }
+    .stApp {
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
 }
