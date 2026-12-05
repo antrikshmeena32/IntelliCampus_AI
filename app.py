@@ -73,64 +73,7 @@ CAMPUS_CONTACT = (
     "+91-141-2770232 • info@jecrcu.edu.in"
 )
 
-GALLERY_SEED_ITEMS = [
-    (
-        "JECRC Main Campus Lawn & Academic Blocks",
-        "2026-11-20",
-        "JECRC University Campus, Jaipur",
-        "Panoramic campus view featuring red-brick academic blocks, green lawns, and clear skies.",
-        "assets/Background-Image-1717604508612.jpg",
-    ),
-    (
-        "Campus Talk & Panel Session",
-        "2026-10-15",
-        "JECRC Auditorium, Jaipur",
-        "Interactive campus session and stage conversation with guests and students.",
-        "assets/images (6).jpg",
-    ),
-    (
-        "JECRC Incubation Centre & Innovation Mentorship",
-        "2026-09-20",
-        "JECRC Incubation Centre, Jaipur",
-        "Mentorship, venture ideation, scalability, and startup innovation team at JECRC.",
-        "assets/images (5).jpg",
-    ),
-    (
-        "Freshers 2026 — Save the Date (10 Oct 2026)",
-        "2026-10-10",
-        "JECRC University Campus, Jaipur",
-        "Official Freshers 2026 celebration announcement and student welcome event.",
-        "assets/images (4).jpg",
-    ),
-    (
-        "Rhythm '26 — Cultural Night Highlights",
-        "2026-03-14",
-        "Main Stage, JECRC University",
-        "Live performances and stage highlights from Rhythm '26 at JECRC University.",
-        "assets/images (3).jpg",
-    ),
-    (
-        "JU Rhythm 25 — Beats of Imagination",
-        "2025-03-04",
-        "JECRC University, Jaipur",
-        "Cultural fest poster (4th–6th March 2025) presented with JMCH and Student Council.",
-        "assets/images (2).jpg",
-    ),
-    (
-        "Innov8 Tech Fest — Hackathon, Code o Mania & E-Sports",
-        "2023-09-26",
-        "JECRC University, Jaipur",
-        "Multi-track technical fest featuring Hackathon, Code o Mania, E-Sports, Workshops, Graphic Con, CyberBytes, and Code Hunt.",
-        "assets/images (1).jpg",
-    ),
-    (
-        "Literature & Dialogue Session — Of Words",
-        "2026-01-22",
-        "JECRC University Stage, Jaipur",
-        "Stage conversation on literature, expression, and ideas at JECRC University.",
-        "assets/images.jpg",
-    ),
-]
+GALLERY_SEED_ITEMS: list[tuple[str, str, str, str, str]] = []
 
 st.set_page_config(
     page_title="IntelliCampus AI | JECRC University",
@@ -145,13 +88,14 @@ def _ist_now_str() -> str:
 
 
 def _seed_gallery_rows(conn: sqlite3.Connection) -> None:
-    conn.executemany(
-        """
-        INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        [(t, d, v, desc, img, "JECRC Gallery") for t, d, v, desc, img in GALLERY_SEED_ITEMS],
-    )
+    if GALLERY_SEED_ITEMS:
+        conn.executemany(
+            """
+            INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            [(t, d, v, desc, img, "JECRC Gallery") for t, d, v, desc, img in GALLERY_SEED_ITEMS],
+        )
 
 
 def reseed_default_gallery() -> None:
@@ -1016,9 +960,9 @@ def render_admissions_and_events(user: dict, can_manage: bool) -> None:
 def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
     st.markdown("### Campus Events & Gallery Box")
     if can_manage:
-        if st.button("Reset & Load All 8 Default Gallery Photos", key="reseed_gallery_btn"):
+        if st.button("Clear All Gallery Items", key="clear_gallery_btn"):
             reseed_default_gallery()
-            st.success("Gallery reset with all 8 default JECRC photos.")
+            st.success("All gallery items removed.")
             st.rerun()
 
         with st.form("add_event_form", clear_on_submit=True):
@@ -1454,7 +1398,7 @@ def render_timetable_and_assignments(user: dict, can_manage: bool) -> None:
                 a_title = p1.text_input("Assignment Title")
                 a_subj = p2.text_input("Subject")
                 a_due = p3.text_input("Due Date", placeholder="2026-12-15")
-                a_dept = st.text_input("Target Department", value="BCA (AI & DS)")
+                a_dept = p3.text_input("Target Department", value="BCA (AI & DS)") if False else p1.text_input("Target Department", value="BCA (AI & DS)")
                 a_desc = st.text_area("Instructions / Description")
                 if st.form_submit_button("Publish Assignment"):
                     if a_title.strip() and a_subj.strip() and a_due.strip():
