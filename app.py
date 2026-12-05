@@ -47,7 +47,7 @@ BASE_DIR = Path(__file__).resolve().parent
 EXT_DB_PATH = BASE_DIR / "intellicampus_features.db"
 
 JECRC_CAMPUS_IMAGE_URL = (
-    "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9St2dE83jkzRz0u4DYJLq31LARJMb-8u1l8pVExgLPkY-ABLeQQ0qAZQenIh_8YIjQ79PCFizKKR-eW88GzIvkUeoVNVOo68plq-DADkPDfm3c-9ZPKFDz5_ZhJm3YtxY-WgG3GMQ=s1360-w1360-h1020-rw"
+    "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcROrQNAPmJD3zWc67kpBbqzCn7jVxisy3U-1iNR6BJ54kq3wQ2suUr6AwI&s=10"
 )
 
 DEFAULT_JECRC_SVG = """
@@ -355,9 +355,9 @@ def render_auth_screen() -> None:
     )
     campus_src = _img_src_or_url(
         [
-            "assets/Background-Image-1717604508612.jpg",
             "assets/jecrc_campus.jpg",
             "assets/jecrc_campus.png",
+            "assets/Background-Image-1717604508612.jpg",
             "assets/campus.jpg",
         ],
         JECRC_CAMPUS_IMAGE_URL,
@@ -377,7 +377,7 @@ def render_auth_screen() -> None:
                     <p class="jecrc-uni-sub">Build Your World — Jaipur | NCR Alwar</p>
                 </div>
             </div>
-            <img src="{campus_src}" class="jecrc-campus-img" alt="JECRC University Campus" />
+            <img src="{campus_src}" class="jecrc-campus-img" alt="JECRC University Campus" onerror="this.onerror=null;this.src='{JECRC_CAMPUS_IMAGE_URL}';" />
             <div class="jecrc-info-card">
                 <div class="jecrc-info-addr">
                     JECRC University Campus: {CAMPUS_ADDRESS}
