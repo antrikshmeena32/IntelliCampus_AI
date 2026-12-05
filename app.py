@@ -46,10 +46,25 @@ from database import (
 BASE_DIR = Path(__file__).resolve().parent
 EXT_DB_PATH = BASE_DIR / "intellicampus_features.db"
 
-JECRC_CREST_URL = "https://share.google/l4HaUmDTeV6vprXbc"
 JECRC_CAMPUS_IMAGE_URL = (
     "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9St2dE83jkzRz0u4DYJLq31LARJMb-8u1l8pVExgLPkY-ABLeQQ0qAZQenIh_8YIjQ79PCFizKKR-eW88GzIvkUeoVNVOo68plq-DADkPDfm3c-9ZPKFDz5_ZhJm3YtxY-WgG3GMQ=s1360-w1360-h1020-rw"
 )
+
+# Built-in SVG fallback crest so the logo box never shows a broken image icon
+DEFAULT_JECRC_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="72" viewBox="0 0 320 72">
+  <rect width="320" height="72" rx="10" fill="#ffffff"/>
+  <path d="M22 12 H54 V38 C54 52 38 61 38 61 C38 61 22 52 22 38 Z" fill="#a81c24"/>
+  <text x="38" y="41" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="middle">JU</text>
+  <text x="68" y="34" font-family="Georgia, serif" font-size="22" font-weight="bold" fill="#0b1d3a">JECRC</text>
+  <text x="68" y="50" font-family="Arial, sans-serif" font-size="10" font-weight="bold" letter-spacing="2" fill="#475569">UNIVERSITY</text>
+  <line x1="175" y1="14" x2="175" y2="58" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="190" y="34" font-family="Georgia, serif" font-size="18" font-weight="bold" fill="#0b1d3a">JECRC</text>
+  <text x="190" y="50" font-family="Arial, sans-serif" font-size="10" font-weight="bold" letter-spacing="1.5" fill="#a81c24">HOSPITAL</text>
+</svg>
+""".strip()
+DEFAULT_JECRC_LOGO_URI = "data:image/svg+xml;base64," + base64.b64encode(DEFAULT_JECRC_SVG.encode("utf-8")).decode("utf-8")
+
 CAMPUS_ADDRESS = (
     "Plot No. IS-2036 to IS-2039, Ramchandrapura Industrial Area, "
     "Vidhani, Sitapura Extension, Jaipur–303905 Rajasthan, India"
@@ -231,15 +246,21 @@ def load_css(path_str: str = "style.css") -> None:
 
 
 def _img_src_or_url(local_candidates: list[str], fallback_url: str) -> str:
+    assets_dir = BASE_DIR / "assets"
+    assets_files = {p.name.lower(): p for p in assets_dir.iterdir() if p.is_file()} if assets_dir.exists() else {}
+
     for candidate in local_candidates:
         p = Path(candidate)
         if not p.is_absolute():
             p = BASE_DIR / p
-        if p.exists() and p.is_file():
-            ext = p.suffix.lower().lstrip(".") or "jpeg"
+        matched = p if (p.exists() and p.is_file()) else assets_files.get(p.name.lower())
+        if matched and matched.exists() and matched.is_file():
+            ext = matched.suffix.lower().lstrip(".") or "jpeg"
             if ext == "jpg":
                 ext = "jpeg"
-            b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
+            elif ext == "svg":
+                ext = "svg+xml"
+            b64 = base64.b64encode(matched.read_bytes()).decode("utf-8")
             return f"data:image/{ext};base64,{b64}"
     return fallback_url
 
@@ -423,11 +444,18 @@ def render_student_table_with_bars(df: pd.DataFrame) -> None:
 
 def render_auth_screen() -> None:
     logo_src = _img_src_or_url(
-        ["assets/jecrc_logo.jpg", "assets/jecrc logo.jpg", "assets/jecrc_logo.png"],
-        JECRC_CREST_URL,
+        [
+            "assets/jecrc_logo.jpg",
+            "assets/jecrc_logo.png",
+            "assets/jecrc_logo.jpeg",
+            "assets/jecrc logo.jpg",
+            "assets/logo.png",
+            "assets/logo.jpg",
+        ],
+        DEFAULT_JECRC_LOGO_URI,
     )
     campus_src = _img_src_or_url(
-        ["assets/jecrc_campus.jpg", "assets/jecrc_campus.png"],
+        ["assets/jecrc_campus.jpg", "assets/jecrc_campus.png", "assets/campus.jpg"],
         JECRC_CAMPUS_IMAGE_URL,
     )
 
