@@ -41,10 +41,10 @@ from database import (
     verify_user,
 )
 
-JECRC_CREST_URL = (
-    "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS67XBY6Bv44ZC-AsuurG8c5lzTldf2jXR2BCGislwppA&s=10"
+JECRC_CREST_URL = "https://share.google/yRbMUe9r5ofeGIyqM"
+JECRC_CAMPUS_IMAGE_URL = (
+    "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9St2dE83jkzRz0u4DYJLq31LARJMb-8u1l8pVExgLPkY-ABLeQQ0qAZQenIh_8YIjQ79PCFizKKR-eW88GzIvkUeoVNVOo68plq-DADkPDfm3c-9ZPKFDz5_ZhJm3YtxY-WgG3GMQ=s1360-w1360-h1020-rw"
 )
-JECRC_CAMPUS_IMAGE_URL = JECRC_CREST_URL
 CAMPUS_ADDRESS = (
     "Plot No. IS-2036 to IS-2039, Ramchandrapura Industrial Area, "
     "Vidhani, Sitapura Extension, Jaipur–303905 Rajasthan, India"
@@ -72,7 +72,9 @@ def load_css(path_str: str = "style.css") -> None:
 def _img_src_or_url(local_path: str, fallback_url: str) -> str:
     p = Path(local_path)
     if p.exists() and p.is_file():
-        ext = p.suffix.lower().lstrip(".") or "jpg"
+        ext = p.suffix.lower().lstrip(".") or "png"
+        if ext == "jpg":
+            ext = "jpeg"
         b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
         return f"data:image/{ext};base64,{b64}"
     return fallback_url
