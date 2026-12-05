@@ -73,8 +73,6 @@ CAMPUS_CONTACT = (
     "+91-141-2770232 • info@jecrcu.edu.in"
 )
 
-GALLERY_SEED_ITEMS: list[tuple[str, str, str, str, str]] = []
-
 st.set_page_config(
     page_title="IntelliCampus AI | JECRC University",
     page_icon="🎓",
@@ -85,24 +83,6 @@ st.set_page_config(
 
 def _ist_now_str() -> str:
     return datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y %I:%M %p IST")
-
-
-def _seed_gallery_rows(conn: sqlite3.Connection) -> None:
-    if GALLERY_SEED_ITEMS:
-        conn.executemany(
-            """
-            INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            [(t, d, v, desc, img, "JECRC Gallery") for t, d, v, desc, img in GALLERY_SEED_ITEMS],
-        )
-
-
-def reseed_default_gallery() -> None:
-    with sqlite3.connect(EXT_DB_PATH) as conn:
-        conn.execute("DELETE FROM campus_events")
-        _seed_gallery_rows(conn)
-        conn.commit()
 
 
 def init_extended_db() -> None:
@@ -170,19 +150,6 @@ def init_extended_db() -> None:
         )
         cur.execute(
             """
-            CREATE TABLE IF NOT EXISTS campus_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                event_date TEXT NOT NULL,
-                venue TEXT NOT NULL,
-                description TEXT NOT NULL,
-                image_url TEXT,
-                created_by TEXT NOT NULL
-            )
-            """
-        )
-        cur.execute(
-            """
             CREATE TABLE IF NOT EXISTS rag_documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 doc_name TEXT NOT NULL,
@@ -192,9 +159,6 @@ def init_extended_db() -> None:
             )
             """
         )
-        cur.execute("SELECT COUNT(*) FROM campus_events")
-        if cur.fetchone()[0] == 0:
-            _seed_gallery_rows(conn)
         conn.commit()
 
 
@@ -224,36 +188,6 @@ def _img_src_or_url(local_candidates: list[str], fallback_url: str) -> str:
             b64 = base64.b64encode(matched.read_bytes()).decode("utf-8")
             return f"data:image/{ext};base64,{b64}"
     return fallback_url
-
-
-def _resolve_gallery_media(media_ref: str) -> str:
-    fallback_campus = _img_src_or_url(
-        ["assets/Background-Image-1717604508612.jpg", "assets/jecrc_campus.jpg"],
-        JECRC_CAMPUS_IMAGE_URL,
-    )
-    if not media_ref:
-        return fallback_campus
-    if media_ref.startswith(("http://", "https://", "data:image/")):
-        return media_ref
-    return _img_src_or_url(
-        [media_ref, f"assets/{media_ref}"],
-        fallback_campus,
-    )
-
-
-def _uploaded_image_to_data_uri(uploaded_file) -> str:
-    raw = uploaded_file.getvalue()
-    ext = Path(uploaded_file.name).suffix.lower().lstrip(".") or "jpeg"
-    if ext == "jpg":
-        ext = "jpeg"
-    b64 = base64.b64encode(raw).decode("utf-8")
-    return f"data:image/{ext};base64,{b64}"
-
-
-def delete_campus_event(event_id: int) -> None:
-    with sqlite3.connect(EXT_DB_PATH) as conn:
-        conn.execute("DELETE FROM campus_events WHERE id = ?", (int(event_id),))
-        conn.commit()
 
 
 def hash_password(pw: str) -> str:
@@ -535,9 +469,6 @@ def render_auth_screen() -> None:
                         st.success("Admission query submitted! Our admissions team will reach out shortly.")
                     else:
                         st.warning("Please enter your Name, Mobile Number, and Query.")
-
-    st.divider()
-    render_events_and_gallery(can_manage=False, actor_name="Guest")
 
 
 def render_analytics_overview(df: pd.DataFrame) -> None:
@@ -893,146 +824,63 @@ def render_parent_connect(user: dict, can_manage: bool) -> None:
             )
 
 
-def render_admissions_and_events(user: dict, can_manage: bool) -> None:
-    st.subheader("Admissions Desk, Campus Events & Photo Gallery")
-    t1, t2 = st.tabs(["Admission Queries", "Events & Photo Gallery"])
+def render_admissions_desk(user: dict, can_manage: bool) -> None:
+    st.subheader("Admissions Desk")
 
-    with t1:
-        if not can_manage:
-            with st.form("auth_adm_query", clear_on_submit=True):
-                q_prog = st.selectbox("Program", ["BCA (AI & Data Science)", "B.Tech (CSE / AI)", "MCA", "Other"])
-                q_phone = st.text_input("Contact Number")
-                q_text = st.text_area("Admission / Program Query")
-                if st.form_submit_button("Submit Query"):
-                    if q_phone.strip() and q_text.strip():
-                        with sqlite3.connect(EXT_DB_PATH) as conn:
-                            conn.execute(
-                                """
-                                INSERT INTO admission_queries (applicant_name, phone, email, program, query_text, created_at)
-                                VALUES (?, ?, ?, ?, ?, ?)
-                                """,
-                                (user["full_name"], q_phone.strip(), "", q_prog, q_text.strip(), _ist_now_str()),
-                            )
-                            conn.commit()
-                        st.success("Query submitted.")
-                        st.rerun()
-
-        with sqlite3.connect(EXT_DB_PATH) as conn:
-            q_rows = conn.execute(
-                """
-                SELECT id, applicant_name, phone, email, program, query_text, status, staff_reply, created_at
-                FROM admission_queries ORDER BY id DESC
-                """
-            ).fetchall()
-
-        if q_rows:
-            st.dataframe(
-                pd.DataFrame(
-                    q_rows,
-                    columns=["ID", "Applicant", "Phone", "Email", "Program", "Query", "Status", "Reply", "Submitted At"],
-                ),
-                use_container_width=True,
-                hide_index=True,
-            )
-            if can_manage:
-                q_ids = [int(r[0]) for r in q_rows]
-                with st.form("reply_adm_form"):
-                    rc1, rc2 = st.columns(2)
-                    qid = rc1.selectbox("Query ID", q_ids)
-                    q_status = rc2.selectbox("Status", ["Open", "Contacted", "Admitted"])
-                    q_reply = st.text_input("Admissions Counselor Reply")
-                    if st.form_submit_button("Update Query"):
-                        with sqlite3.connect(EXT_DB_PATH) as conn:
-                            conn.execute(
-                                "UPDATE admission_queries SET status = ?, staff_reply = ? WHERE id = ?",
-                                (q_status, q_reply.strip(), qid),
-                            )
-                            conn.commit()
-                        st.success("Query updated.")
-                        st.rerun()
-        else:
-            st.info("No admission queries recorded yet.")
-
-    with t2:
-        render_events_and_gallery(can_manage=can_manage, actor_name=user["full_name"])
-
-
-def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
-    st.markdown("### Campus Events & Gallery Box")
-    if can_manage:
-        if st.button("Clear All Gallery Items", key="clear_gallery_btn"):
-            reseed_default_gallery()
-            st.success("All gallery items removed.")
-            st.rerun()
-
-        with st.form("add_event_form", clear_on_submit=True):
-            ec1, ec2, ec3 = st.columns(3)
-            ev_title = ec1.text_input("Event / Photo Title")
-            ev_date = ec2.text_input("Event Date", placeholder="2026-12-28")
-            ev_venue = ec3.text_input("Venue", value="JECRC University, Jaipur")
-            ev_upload = st.file_uploader("Upload Gallery Photo", type=["jpg", "jpeg", "png", "webp"])
-            ev_img = st.text_input("Or Paste Photo URL (Optional)", value="")
-            ev_desc = st.text_area("Event / Photo Caption")
-            if st.form_submit_button("Add to Campus Gallery"):
-                if ev_title.strip() and ev_date.strip():
-                    if ev_upload is not None:
-                        media_val = _uploaded_image_to_data_uri(ev_upload)
-                    elif ev_img.strip():
-                        media_val = ev_img.strip()
-                    else:
-                        media_val = _img_src_or_url(
-                            ["assets/Background-Image-1717604508612.jpg"],
-                            JECRC_CAMPUS_IMAGE_URL,
-                        )
-
+    if not can_manage:
+        with st.form("auth_adm_query", clear_on_submit=True):
+            q_prog = st.selectbox("Program", ["BCA (AI & Data Science)", "B.Tech (CSE / AI)", "MCA", "Other"])
+            q_phone = st.text_input("Contact Number")
+            q_text = st.text_area("Admission / Program Query")
+            if st.form_submit_button("Submit Query"):
+                if q_phone.strip() and q_text.strip():
                     with sqlite3.connect(EXT_DB_PATH) as conn:
                         conn.execute(
                             """
-                            INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
+                            INSERT INTO admission_queries (applicant_name, phone, email, program, query_text, created_at)
                             VALUES (?, ?, ?, ?, ?, ?)
                             """,
-                            (
-                                ev_title.strip(),
-                                ev_date.strip(),
-                                ev_venue.strip(),
-                                ev_desc.strip(),
-                                media_val,
-                                actor_name,
-                            ),
+                            (user["full_name"], q_phone.strip(), "", q_prog, q_text.strip(), _ist_now_str()),
                         )
                         conn.commit()
-                    st.success("Gallery item added!")
+                    st.success("Query submitted.")
                     st.rerun()
-                else:
-                    st.warning("Title and Date are required.")
 
     with sqlite3.connect(EXT_DB_PATH) as conn:
-        ev_rows = conn.execute(
-            "SELECT id, title, event_date, venue, description, image_url, created_by FROM campus_events ORDER BY id DESC"
+        q_rows = conn.execute(
+            """
+            SELECT id, applicant_name, phone, email, program, query_text, status, staff_reply, created_at
+            FROM admission_queries ORDER BY id DESC
+            """
         ).fetchall()
 
-    if not ev_rows:
-        st.info("No campus events or photos in the gallery yet.")
-        return
-
-    cols = st.columns(2)
-    for idx, (ev_id, e_title, e_date, e_venue, e_desc, e_img, e_by) in enumerate(ev_rows):
-        img_src = _resolve_gallery_media(e_img or "")
-        with cols[idx % 2]:
-            st.markdown(
-                f"""
-                <div class="ic-card">
-                    <img src="{img_src}" style="width:100%; height:220px; object-fit:cover; border-radius:8px; margin-bottom:10px;" alt="{e_title}" />
-                    <div class="gold-text" style="font-size:1.05rem;">{e_title}</div>
-                    <small>{e_date} • {e_venue} • By {e_by}</small>
-                    <p style="margin:6px 0 0 0;">{e_desc}</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if can_manage and st.button(f"Delete Item #{ev_id}", key=f"del_ev_{ev_id}"):
-                delete_campus_event(int(ev_id))
-                st.rerun()
+    if q_rows:
+        st.dataframe(
+            pd.DataFrame(
+                q_rows,
+                columns=["ID", "Applicant", "Phone", "Email", "Program", "Query", "Status", "Reply", "Submitted At"],
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+        if can_manage:
+            q_ids = [int(r[0]) for r in q_rows]
+            with st.form("reply_adm_form"):
+                rc1, rc2 = st.columns(2)
+                qid = rc1.selectbox("Query ID", q_ids)
+                q_status = rc2.selectbox("Status", ["Open", "Contacted", "Admitted"])
+                q_reply = st.text_input("Admissions Counselor Reply")
+                if st.form_submit_button("Update Query"):
+                    with sqlite3.connect(EXT_DB_PATH) as conn:
+                        conn.execute(
+                            "UPDATE admission_queries SET status = ?, staff_reply = ? WHERE id = ?",
+                            (q_status, q_reply.strip(), qid),
+                        )
+                        conn.commit()
+                    st.success("Query updated.")
+                    st.rerun()
+    else:
+        st.info("No admission queries recorded yet.")
 
 
 def _extract_uploaded_text(uploaded) -> str:
@@ -1398,7 +1246,7 @@ def render_timetable_and_assignments(user: dict, can_manage: bool) -> None:
                 a_title = p1.text_input("Assignment Title")
                 a_subj = p2.text_input("Subject")
                 a_due = p3.text_input("Due Date", placeholder="2026-12-15")
-                a_dept = p3.text_input("Target Department", value="BCA (AI & DS)") if False else p1.text_input("Target Department", value="BCA (AI & DS)")
+                a_dept = p1.text_input("Target Department", value="BCA (AI & DS)")
                 a_desc = st.text_area("Instructions / Description")
                 if st.form_submit_button("Publish Assignment"):
                     if a_title.strip() and a_subj.strip() and a_due.strip():
@@ -1432,7 +1280,7 @@ def render_notices_and_admin_tools(user: dict) -> None:
     can_manage = role in {"Admin", "Faculty"}
 
     st.subheader("Campus Notice Board")
-    cat_filter = st.selectbox("Category Filter", ["All", "General", "Academic", "Exam", "Event", "Urgent"])
+    cat_filter = st.selectbox("Category Filter", ["All", "General", "Academic", "Exam", "Urgent"])
     notices = get_notices()
     for n_id, title, cat, msg, posted_by, created_at in notices:
         if cat_filter != "All" and cat != cat_filter:
@@ -1455,7 +1303,7 @@ def render_notices_and_admin_tools(user: dict) -> None:
     if can_manage:
         with st.form("add_notice_form", clear_on_submit=True):
             n_title = st.text_input("Notice Title")
-            n_cat = st.selectbox("Category", ["General", "Academic", "Exam", "Event", "Urgent"])
+            n_cat = st.selectbox("Category", ["General", "Academic", "Exam", "Urgent"])
             n_msg = st.text_area("Notice Message")
             if st.form_submit_button("Publish Notice"):
                 if n_title.strip() and n_msg.strip():
@@ -1574,7 +1422,7 @@ def main() -> None:
                     "Projects & Mentor Chat",
                     "Parent Connect & Dues",
                     "College Docs RAG",
-                    "Admissions & Events",
+                    "Admissions Desk",
                     "Marks & CSV Hub",
                     "Timetable & Assignments",
                     "Notices & Admin",
@@ -1589,7 +1437,7 @@ def main() -> None:
                     "Projects & Mentor Chat",
                     "Parent Connect & Dues",
                     "College Docs RAG",
-                    "Admissions & Events",
+                    "Admissions Desk",
                     "Timetable & Assignments",
                     "Notices",
                     "Account Settings",
@@ -1613,8 +1461,8 @@ def main() -> None:
         render_parent_connect(user, can_manage)
     elif nav == "College Docs RAG":
         render_college_rag(user)
-    elif nav == "Admissions & Events":
-        render_admissions_and_events(user, can_manage)
+    elif nav == "Admissions Desk":
+        render_admissions_desk(user, can_manage)
     elif nav == "Marks & CSV Hub":
         render_marks_and_csv_tab(can_manage)
     elif nav == "My Result & Calculator":
