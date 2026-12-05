@@ -50,7 +50,6 @@ JECRC_CAMPUS_IMAGE_URL = (
     "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9St2dE83jkzRz0u4DYJLq31LARJMb-8u1l8pVExgLPkY-ABLeQQ0qAZQenIh_8YIjQ79PCFizKKR-eW88GzIvkUeoVNVOo68plq-DADkPDfm3c-9ZPKFDz5_ZhJm3YtxY-WgG3GMQ=s1360-w1360-h1020-rw"
 )
 
-# Built-in SVG fallback crest so the logo box never shows a broken image icon
 DEFAULT_JECRC_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" width="320" height="72" viewBox="0 0 320 72">
   <rect width="320" height="72" rx="10" fill="#ffffff"/>
@@ -75,6 +74,13 @@ CAMPUS_CONTACT = (
 )
 
 GALLERY_SEED_ITEMS = [
+    (
+        "JECRC Main Campus Lawn & Academic Blocks",
+        "2026-11-20",
+        "JECRC University Campus, Jaipur",
+        "Panoramic campus view featuring red-brick academic blocks, green lawns, and clear skies.",
+        "assets/Background-Image-1717604508612.jpg",
+    ),
     (
         "Campus Talk & Panel Session",
         "2026-10-15",
@@ -136,6 +142,23 @@ st.set_page_config(
 
 def _ist_now_str() -> str:
     return datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y %I:%M %p IST")
+
+
+def _seed_gallery_rows(conn: sqlite3.Connection) -> None:
+    conn.executemany(
+        """
+        INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        [(t, d, v, desc, img, "JECRC Gallery") for t, d, v, desc, img in GALLERY_SEED_ITEMS],
+    )
+
+
+def reseed_default_gallery() -> None:
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        conn.execute("DELETE FROM campus_events")
+        _seed_gallery_rows(conn)
+        conn.commit()
 
 
 def init_extended_db() -> None:
@@ -227,13 +250,7 @@ def init_extended_db() -> None:
         )
         cur.execute("SELECT COUNT(*) FROM campus_events")
         if cur.fetchone()[0] == 0:
-            cur.executemany(
-                """
-                INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                [(t, d, v, desc, img, "JECRC Gallery") for t, d, v, desc, img in GALLERY_SEED_ITEMS],
-            )
+            _seed_gallery_rows(conn)
         conn.commit()
 
 
@@ -266,13 +283,17 @@ def _img_src_or_url(local_candidates: list[str], fallback_url: str) -> str:
 
 
 def _resolve_gallery_media(media_ref: str) -> str:
+    fallback_campus = _img_src_or_url(
+        ["assets/Background-Image-1717604508612.jpg", "assets/jecrc_campus.jpg"],
+        JECRC_CAMPUS_IMAGE_URL,
+    )
     if not media_ref:
-        return _img_src_or_url(["assets/jecrc_campus.jpg"], JECRC_CAMPUS_IMAGE_URL)
+        return fallback_campus
     if media_ref.startswith(("http://", "https://", "data:image/")):
         return media_ref
     return _img_src_or_url(
-        [media_ref, f"assets/{media_ref}", "assets/jecrc_campus.jpg"],
-        JECRC_CAMPUS_IMAGE_URL,
+        [media_ref, f"assets/{media_ref}"],
+        fallback_campus,
     )
 
 
@@ -455,7 +476,12 @@ def render_auth_screen() -> None:
         DEFAULT_JECRC_LOGO_URI,
     )
     campus_src = _img_src_or_url(
-        ["assets/jecrc_campus.jpg", "assets/jecrc_campus.png", "assets/campus.jpg"],
+        [
+            "assets/Background-Image-1717604508612.jpg",
+            "assets/jecrc_campus.jpg",
+            "assets/jecrc_campus.png",
+            "assets/campus.jpg",
+        ],
         JECRC_CAMPUS_IMAGE_URL,
     )
 
@@ -466,7 +492,7 @@ def render_auth_screen() -> None:
             f"""
             <div class="jecrc-header-row">
                 <div class="jecrc-shield-box">
-                    <img src="{logo_src}" alt="JECRC University Logo" />
+                    <img src="{logo_src}" alt="JECRC University Logo" onerror="this.onerror=null;this.src='{DEFAULT_JECRC_LOGO_URI}';" />
                 </div>
                 <div>
                     <h1 class="jecrc-uni-title">JECRC University</h1>
@@ -990,6 +1016,11 @@ def render_admissions_and_events(user: dict, can_manage: bool) -> None:
 def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
     st.markdown("### Campus Events & Gallery Box")
     if can_manage:
+        if st.button("Reset & Load All 8 Default Gallery Photos", key="reseed_gallery_btn"):
+            reseed_default_gallery()
+            st.success("Gallery reset with all 8 default JECRC photos.")
+            st.rerun()
+
         with st.form("add_event_form", clear_on_submit=True):
             ec1, ec2, ec3 = st.columns(3)
             ev_title = ec1.text_input("Event / Photo Title")
@@ -1005,7 +1036,10 @@ def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
                     elif ev_img.strip():
                         media_val = ev_img.strip()
                     else:
-                        media_val = JECRC_CAMPUS_IMAGE_URL
+                        media_val = _img_src_or_url(
+                            ["assets/Background-Image-1717604508612.jpg"],
+                            JECRC_CAMPUS_IMAGE_URL,
+                        )
 
                     with sqlite3.connect(EXT_DB_PATH) as conn:
                         conn.execute(
@@ -1044,7 +1078,7 @@ def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
             st.markdown(
                 f"""
                 <div class="ic-card">
-                    <img src="{img_src}" style="width:100%; height:210px; object-fit:cover; border-radius:8px; margin-bottom:10px;" alt="{e_title}" />
+                    <img src="{img_src}" style="width:100%; height:220px; object-fit:cover; border-radius:8px; margin-bottom:10px;" alt="{e_title}" />
                     <div class="gold-text" style="font-size:1.05rem;">{e_title}</div>
                     <small>{e_date} • {e_venue} • By {e_by}</small>
                     <p style="margin:6px 0 0 0;">{e_desc}</p>
