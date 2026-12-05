@@ -59,6 +59,58 @@ CAMPUS_CONTACT = (
     "+91-141-2770232 • info@jecrcu.edu.in"
 )
 
+GALLERY_SEED_ITEMS = [
+    (
+        "Campus Talk & Panel Session",
+        "2026-10-15",
+        "JECRC Auditorium, Jaipur",
+        "Interactive campus session and stage conversation with guests and students.",
+        "assets/images (6).jpg",
+    ),
+    (
+        "JECRC Incubation Centre & Innovation Mentorship",
+        "2026-09-20",
+        "JECRC Incubation Centre, Jaipur",
+        "Mentorship, venture ideation, scalability, and startup innovation team at JECRC.",
+        "assets/images (5).jpg",
+    ),
+    (
+        "Freshers 2026 — Save the Date (10 Oct 2026)",
+        "2026-10-10",
+        "JECRC University Campus, Jaipur",
+        "Official Freshers 2026 celebration announcement and student welcome event.",
+        "assets/images (4).jpg",
+    ),
+    (
+        "Rhythm '26 — Cultural Night Highlights",
+        "2026-03-14",
+        "Main Stage, JECRC University",
+        "Live performances and stage highlights from Rhythm '26 at JECRC University.",
+        "assets/images (3).jpg",
+    ),
+    (
+        "JU Rhythm 25 — Beats of Imagination",
+        "2025-03-04",
+        "JECRC University, Jaipur",
+        "Cultural fest poster (4th–6th March 2025) presented with JMCH and Student Council.",
+        "assets/images (2).jpg",
+    ),
+    (
+        "Innov8 Tech Fest — Hackathon, Code o Mania & E-Sports",
+        "2023-09-26",
+        "JECRC University, Jaipur",
+        "Multi-track technical fest featuring Hackathon, Code o Mania, E-Sports, Workshops, Graphic Con, CyberBytes, and Code Hunt.",
+        "assets/images (1).jpg",
+    ),
+    (
+        "Literature & Dialogue Session — Of Words",
+        "2026-01-22",
+        "JECRC University Stage, Jaipur",
+        "Stage conversation on literature, expression, and ideas at JECRC University.",
+        "assets/images.jpg",
+    ),
+]
+
 st.set_page_config(
     page_title="IntelliCampus AI | JECRC University",
     page_icon="🎓",
@@ -67,10 +119,10 @@ st.set_page_config(
 )
 
 
-# ---------------------------------------------------------------------------
-# Extended SQLite Store for New Modules (Projects, Mentor Chat, Parent Dues/Chat,
-# Admission Queries, Events/Gallery, and College RAG Docs)
-# ---------------------------------------------------------------------------
+def _ist_now_str() -> str:
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y %I:%M %p IST")
+
+
 def init_extended_db() -> None:
     with sqlite3.connect(EXT_DB_PATH) as conn:
         cur = conn.cursor()
@@ -160,38 +212,14 @@ def init_extended_db() -> None:
         )
         cur.execute("SELECT COUNT(*) FROM campus_events")
         if cur.fetchone()[0] == 0:
-            now_str = _ist_now_str()
-            seed_events = [
-                (
-                    "JECRC Annual Tech & AI Hackathon",
-                    "2026-12-18",
-                    "Main Auditorium & AI Lab, Jaipur",
-                    "24-hour student hackathon on applied ML, campus automation, and full-stack engineering.",
-                    JECRC_CAMPUS_IMAGE_URL,
-                    "Admin",
-                ),
-                (
-                    "BCA & Data Science Industry Conclave",
-                    "2026-12-22",
-                    "Seminar Hall B, JECRC University",
-                    "Session with industry mentors on data science workflows, internships, and technical viva prep.",
-                    JECRC_CAMPUS_IMAGE_URL,
-                    "Faculty",
-                ),
-            ]
             cur.executemany(
                 """
                 INSERT INTO campus_events (title, event_date, venue, description, image_url, created_by)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                [(t, d, v, desc, img, by) for t, d, v, desc, img, by in seed_events],
+                [(t, d, v, desc, img, "JECRC Gallery") for t, d, v, desc, img in GALLERY_SEED_ITEMS],
             )
-            _ = now_str
         conn.commit()
-
-
-def _ist_now_str() -> str:
-    return datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y %I:%M %p IST")
 
 
 def load_css(path_str: str = "style.css") -> None:
@@ -214,6 +242,32 @@ def _img_src_or_url(local_candidates: list[str], fallback_url: str) -> str:
             b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
             return f"data:image/{ext};base64,{b64}"
     return fallback_url
+
+
+def _resolve_gallery_media(media_ref: str) -> str:
+    if not media_ref:
+        return _img_src_or_url(["assets/jecrc_campus.jpg"], JECRC_CAMPUS_IMAGE_URL)
+    if media_ref.startswith(("http://", "https://", "data:image/")):
+        return media_ref
+    return _img_src_or_url(
+        [media_ref, f"assets/{media_ref}", "assets/jecrc_campus.jpg"],
+        JECRC_CAMPUS_IMAGE_URL,
+    )
+
+
+def _uploaded_image_to_data_uri(uploaded_file) -> str:
+    raw = uploaded_file.getvalue()
+    ext = Path(uploaded_file.name).suffix.lower().lstrip(".") or "jpeg"
+    if ext == "jpg":
+        ext = "jpeg"
+    b64 = base64.b64encode(raw).decode("utf-8")
+    return f"data:image/{ext};base64,{b64}"
+
+
+def delete_campus_event(event_id: int) -> None:
+    with sqlite3.connect(EXT_DB_PATH) as conn:
+        conn.execute("DELETE FROM campus_events WHERE id = ?", (int(event_id),))
+        conn.commit()
 
 
 def hash_password(pw: str) -> str:
@@ -367,9 +421,6 @@ def render_student_table_with_bars(df: pd.DataFrame) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Auth Screen (with Admission Query + Events & Gallery Box)
-# ---------------------------------------------------------------------------
 def render_auth_screen() -> None:
     logo_src = _img_src_or_url(
         ["assets/jecrc_logo.jpg", "assets/jecrc logo.jpg", "assets/jecrc_logo.png"],
@@ -380,7 +431,7 @@ def render_auth_screen() -> None:
         JECRC_CAMPUS_IMAGE_URL,
     )
 
-    left_col, _, right_col = st.columns([1.3, 0.1, 1.05])
+    left_col, _, right_col = st.columns([1.35, 0.12, 1.0])
 
     with left_col:
         st.markdown(
@@ -396,14 +447,20 @@ def render_auth_screen() -> None:
             </div>
             <img src="{campus_src}" class="jecrc-campus-img" alt="JECRC University Campus" />
             <div class="jecrc-info-card">
-                <div class="jecrc-info-addr">JECRC University Campus: {CAMPUS_ADDRESS}</div>
+                <div class="jecrc-info-addr">
+                    JECRC University Campus: {CAMPUS_ADDRESS}
+                </div>
                 <div class="jecrc-info-motto">
                     Private University Estd. Under 2 (f) and 12(B) of UGC Act 1956 • Founded: 2012, Jaipur • Motto: Build Your World
                 </div>
                 <div class="jecrc-meta-line">
-                    <span>Phone: 091166 42285</span>
-                    <span>Hours: Opens at 8:00 AM</span>
-                    <span>Colors: White, Red, Navy &amp; Gold</span>
+                    <span><strong>Phone:</strong> 091166 42285</span>
+                    <span><strong>Hours:</strong> Opens at 8:00 AM</span>
+                    <span><strong>School type:</strong> Private university</span>
+                    <span><strong>Colors:</strong> White, Red</span>
+                </div>
+                <div class="jecrc-enrollment-line">
+                    <strong>Total enrollment:</strong> 5,212 (2026)
                 </div>
             </div>
             <div class="jecrc-social-row">
@@ -485,9 +542,6 @@ def render_auth_screen() -> None:
     render_events_and_gallery(can_manage=False, actor_name="Guest")
 
 
-# ---------------------------------------------------------------------------
-# Analytics & Risk Mentor
-# ---------------------------------------------------------------------------
 def render_analytics_overview(df: pd.DataFrame) -> None:
     total_students = len(df)
     avg_s1 = round(float(df["I Sem %"].mean()), 2) if total_students else 0.0
@@ -591,9 +645,6 @@ def render_risk_mentor(df: pd.DataFrame, default_roll: str | None = None) -> Non
         st.error(f"{sim_tier}: {sim_tip}")
 
 
-# ---------------------------------------------------------------------------
-# Submitted Project + Mentor Chat + Marks & Progress Report Updates
-# ---------------------------------------------------------------------------
 def render_projects_and_mentor_chat(user: dict, can_manage: bool) -> None:
     st.subheader("Submitted Projects, Mentor Evaluation & Live Chat")
 
@@ -723,9 +774,6 @@ def render_projects_and_mentor_chat(user: dict, can_manage: bool) -> None:
                 st.rerun()
 
 
-# ---------------------------------------------------------------------------
-# Parent Connect: Chat + Marksheet, Progress Report & Fee Dues Dispatch
-# ---------------------------------------------------------------------------
 def render_parent_connect(user: dict, can_manage: bool) -> None:
     st.subheader("Parent Connect — Chat, Marksheet, Progress Report & Fee Dues")
     students_list = get_students()
@@ -738,7 +786,7 @@ def render_parent_connect(user: dict, can_manage: bool) -> None:
     selected_roll = st.selectbox("Student Roll Number", roll_choices, key="parent_roll_sel")
     s_rec = get_student_by_roll(selected_roll)
     s_name = s_rec[1] if s_rec else selected_roll
-    s_email = (s_rec[4] if s_rec and s_rec[4] else "")
+    s_email = s_rec[4] if s_rec and s_rec[4] else ""
 
     if can_manage:
         with st.form("parent_dispatch_form", clear_on_submit=True):
@@ -847,9 +895,6 @@ def render_parent_connect(user: dict, can_manage: bool) -> None:
             )
 
 
-# ---------------------------------------------------------------------------
-# Admission Queries & Events / Gallery Box
-# ---------------------------------------------------------------------------
 def render_admissions_and_events(user: dict, can_manage: bool) -> None:
     st.subheader("Admissions Desk, Campus Events & Photo Gallery")
     t1, t2 = st.tabs(["Admission Queries", "Events & Photo Gallery"])
@@ -919,13 +964,21 @@ def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
     if can_manage:
         with st.form("add_event_form", clear_on_submit=True):
             ec1, ec2, ec3 = st.columns(3)
-            ev_title = ec1.text_input("Event Title")
+            ev_title = ec1.text_input("Event / Photo Title")
             ev_date = ec2.text_input("Event Date", placeholder="2026-12-28")
             ev_venue = ec3.text_input("Venue", value="JECRC University, Jaipur")
-            ev_img = st.text_input("Photo URL (Optional)", value=JECRC_CAMPUS_IMAGE_URL)
-            ev_desc = st.text_area("Event Highlights")
-            if st.form_submit_button("Add Event to Gallery"):
+            ev_upload = st.file_uploader("Upload Gallery Photo", type=["jpg", "jpeg", "png", "webp"])
+            ev_img = st.text_input("Or Paste Photo URL (Optional)", value="")
+            ev_desc = st.text_area("Event / Photo Caption")
+            if st.form_submit_button("Add to Campus Gallery"):
                 if ev_title.strip() and ev_date.strip():
+                    if ev_upload is not None:
+                        media_val = _uploaded_image_to_data_uri(ev_upload)
+                    elif ev_img.strip():
+                        media_val = ev_img.strip()
+                    else:
+                        media_val = JECRC_CAMPUS_IMAGE_URL
+
                     with sqlite3.connect(EXT_DB_PATH) as conn:
                         conn.execute(
                             """
@@ -937,26 +990,33 @@ def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
                                 ev_date.strip(),
                                 ev_venue.strip(),
                                 ev_desc.strip(),
-                                ev_img.strip() or JECRC_CAMPUS_IMAGE_URL,
+                                media_val,
                                 actor_name,
                             ),
                         )
                         conn.commit()
-                    st.success("Event added!")
+                    st.success("Gallery item added!")
                     st.rerun()
+                else:
+                    st.warning("Title and Date are required.")
 
     with sqlite3.connect(EXT_DB_PATH) as conn:
         ev_rows = conn.execute(
             "SELECT id, title, event_date, venue, description, image_url, created_by FROM campus_events ORDER BY id DESC"
         ).fetchall()
 
+    if not ev_rows:
+        st.info("No campus events or photos in the gallery yet.")
+        return
+
     cols = st.columns(2)
-    for idx, (_, e_title, e_date, e_venue, e_desc, e_img, e_by) in enumerate(ev_rows):
+    for idx, (ev_id, e_title, e_date, e_venue, e_desc, e_img, e_by) in enumerate(ev_rows):
+        img_src = _resolve_gallery_media(e_img or "")
         with cols[idx % 2]:
             st.markdown(
                 f"""
                 <div class="ic-card">
-                    <img src="{e_img or JECRC_CAMPUS_IMAGE_URL}" style="width:100%; height:170px; object-fit:cover; border-radius:8px; margin-bottom:10px;" alt="{e_title}" />
+                    <img src="{img_src}" style="width:100%; height:210px; object-fit:cover; border-radius:8px; margin-bottom:10px;" alt="{e_title}" />
                     <div class="gold-text" style="font-size:1.05rem;">{e_title}</div>
                     <small>{e_date} • {e_venue} • By {e_by}</small>
                     <p style="margin:6px 0 0 0;">{e_desc}</p>
@@ -964,11 +1024,11 @@ def render_events_and_gallery(can_manage: bool, actor_name: str) -> None:
                 """,
                 unsafe_allow_html=True,
             )
+            if can_manage and st.button(f"Delete Item #{ev_id}", key=f"del_ev_{ev_id}"):
+                delete_campus_event(int(ev_id))
+                st.rerun()
 
 
-# ---------------------------------------------------------------------------
-# RAG Over Real College Documents
-# ---------------------------------------------------------------------------
 def _extract_uploaded_text(uploaded) -> str:
     name = uploaded.name.lower()
     raw_bytes = uploaded.getvalue()
@@ -1050,9 +1110,6 @@ def render_college_rag(user: dict) -> None:
                 )
 
 
-# ---------------------------------------------------------------------------
-# Existing Core Tabs (Marks/CRUD/CSV, Student Portal, Timetable/Assignments, Notices/Admin)
-# ---------------------------------------------------------------------------
 def render_marks_and_csv_tab(can_manage: bool) -> None:
     st.subheader("Student Marks CRUD & Bulk CSV Ingestion")
     df = students_to_df(get_students())
@@ -1170,7 +1227,11 @@ def render_attendance_calculator() -> None:
         attended = st.number_input("Classes Attended", 0, 500, 42, 1)
         total = st.number_input("Total Classes Conducted", 1, 500, 50, 1)
         target_choice = st.selectbox("Target Attendance (%)", ["75%", "80%", "85%", "Custom"])
-        target_pct = st.slider("Custom Target (%)", 50.0, 100.0, 75.0, 1.0) if target_choice == "Custom" else float(target_choice.replace("%", ""))
+        target_pct = (
+            st.slider("Custom Target (%)", 50.0, 100.0, 75.0, 1.0)
+            if target_choice == "Custom"
+            else float(target_choice.replace("%", ""))
+        )
 
     with c2:
         daily_study = st.slider("Daily Self-Study Target (Hours)", 0.5, 10.0, 2.5, 0.5)
@@ -1563,7 +1624,7 @@ def main() -> None:
         f"""
         <div class="ic-footer">
             <span>{CAMPUS_CONTACT}</span>
-            <span>IntelliCampus AI • White + Navy/Gold UI</span>
+            <span>IntelliCampus AI • Streamlit + SQLite3</span>
         </div>
         """,
         unsafe_allow_html=True,
